@@ -1,4 +1,4 @@
 [toolchain]
-channel = "1.96.0"
+channel = "stable"
 targets = ["thumbv7em-none-eabihf"]
 components = ["llvm-tools"]
