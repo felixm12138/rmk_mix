@@ -1,0 +1,7 @@
+/target
+/dongle/target
+/dist
+*.hex
+*.uf2
+*.zip
+Cargo.lock
