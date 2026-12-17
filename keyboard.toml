@@ -1,14 +1,26 @@
-# RMK keyboard configuration for CUBE_STUDIO MIX (RMK v0.9)
+# RMK keyboard configuration for CUBE_STUDIO MIX — Split Central Dongle Edition (RMK v0.9)
+# Topology:
+#   - Central:      USB Dongle (Holyiot-22046-USB / nRF52840 Open DFU Bootloader, 0 keys)
+#   - Peripheral 0: Left half  (nice!nano v2, rows 0..5, left encoder id 0)
+#   - Peripheral 1: Right half (nice!nano v2, rows 5..10, right encoder id 1)
 # Documentation: https://rmk.rs/docs/configuration
+
 [keyboard]
-name = "Mix"
-product_name = "Mix"
+name = "Mix Dongle"
+product_name = "Mix Dongle"
 vendor_id = 0xFEED
-product_id = 0xCAD1
+product_id = 0xCAD2
 manufacturer = "Cube_Studio"
 chip = "nrf52840"
 
-# Electrical matrix: 10 rows x 6 cols (rows 0-4 = central board, rows 5-9 = peripheral board).
+[chip.nrf52840]
+# Keep external DC/DC regulators disabled so third-party dongles without DCDC inductors
+# (such as Holyiot-22046-USB) boot and run reliably.
+dcdc_reg0 = false
+dcdc_reg1 = false
+dcdc_reg0_voltage = "3V3"
+
+# Electrical matrix: 10 rows x 6 cols (rows 0-4 = left half / peripheral 0, rows 5-9 = right half / peripheral 1).
 # `map` lists the (row,col) of every key in visual order.
 [layout]
 rows = 10
@@ -25,7 +37,7 @@ map = """
 layers = 6
 
 # Mirrors the ZMK keymap (github.com/felixm12138/zmk-mix, config/mix.keymap).
-# Encoders: [left encoder, right encoder], each [clockwise, counter-clockwise].
+# Encoders: [left encoder (peripheral 0), right encoder (peripheral 1)], each [clockwise, counter-clockwise].
 
 # Layer 0 - Default
 [[keymap.layer]]
@@ -63,17 +75,19 @@ TRNS TRNS TRNS TRNS TRNS TRNS                                          TRNS TRNS
 """
 encoders = [["AudioVolUp", "AudioVolDown"], ["Up", "Down"]]
 
-# Layer 3 - Bluetooth (hold the Space next to RCtrl)
-# User0-User4: select BT profile 1-5 (hold 5 s to clear that profile and re-pair)
-# User7: clear the current profile's bond
+# Layer 3 - Wireless / Split Management (hold the Space next to RCtrl)
+# User0-User4 (1-5): BLE host profiles 1-5 (if dongle output is switched to BLE via User8)
+# User7 (Esc):       clear the current BLE host profile's bond
+# User8 (6):         toggle USB / BLE output (defaults to USB when plugged in)
+# User9 (Tab):       hold 5 s to clear stored split peer bonds and re-pair left/right halves
 [[keymap.layer]]
 name = "BT"
 keys = """
-User7 User0 User1 User2 User3 User4             TRNS TRNS TRNS TRNS TRNS TRNS
-TRNS  TRNS  TRNS  TRNS  TRNS  TRNS              TRNS TRNS TRNS TRNS TRNS TRNS
-TRNS  TRNS  TRNS  TRNS  TRNS  TRNS              TRNS TRNS TRNS TRNS TRNS TRNS
-TRNS  TRNS  TRNS  TRNS  TRNS  TRNS              TRNS TRNS TRNS TRNS TRNS TRNS
-TRNS  TRNS  TRNS  TRNS  TRNS  TRNS              TRNS TRNS TRNS TRNS TRNS TRNS
+User7 User0 User1 User2 User3 User4             User8 TRNS TRNS TRNS TRNS TRNS
+User9 TRNS  TRNS  TRNS  TRNS  TRNS              TRNS  TRNS TRNS TRNS TRNS TRNS
+TRNS  TRNS  TRNS  TRNS  TRNS  TRNS              TRNS  TRNS TRNS TRNS TRNS TRNS
+TRNS  TRNS  TRNS  TRNS  TRNS  TRNS              TRNS  TRNS TRNS TRNS TRNS TRNS
+TRNS  TRNS  TRNS  TRNS  TRNS  TRNS              TRNS  TRNS TRNS TRNS TRNS TRNS
 """
 encoders = [["AudioVolUp", "AudioVolDown"], ["Up", "Down"]]
 
@@ -100,33 +114,38 @@ TRNS TRNS TRNS TRNS TRNS TRNS TRNS TRNS TRNS TRNS TRNS TRNS
 """
 encoders = [["AudioVolUp", "AudioVolDown"], ["ms_whlu", "ms_whld"]]
 
-# Esc + Backspace + thumb Space + Enter: jump to the bootloader (same combo as ZMK).
-# Key handling runs on the central, so this reboots the left (central) half only.
-[behavior.combo]
-combos = [
-  { actions = ["Escape", "Backspace", "Space", "ent"], output = "Bootloader" },
-]
-
 [ble]
 enabled = true
 
 [host]
-# Unlock combination for Vial: press these keys together
+# Unlock combination for Vial: press Esc + 1 together
 unlock_keys = [[0, 0], [0, 1]]
 
 [split]
 connection = "ble"
 
+# Central: USB Dongle (Holyiot-22046-USB, 0 keys, no battery)
 [split.central]
+rows = 0
+cols = 0
+row_offset = 0
+col_offset = 0
+
+[split.central.matrix]
+matrix_type = "normal"
+row_pins = []
+col_pins = []
+
+# Peripheral #0: Left half (nice!nano v2)
+[[split.peripheral]]
 rows = 5
 cols = 6
 row_offset = 0
 col_offset = 0
-# Battery measured on the nRF52840 VDDH pin (no external divider needed)
 battery_adc_pin = "vddh"
-battery_user_description = "Central"
+battery_user_description = "Left"
 
-[[split.central.input_device.encoder]]
+[[split.peripheral.input_device.encoder]]
 pin_a = "P1_06"
 pin_b = "P0_08"
 internal_pullup = true
@@ -134,19 +153,19 @@ phase = "resolution"
 resolution = 2
 reverse = true
 
-[split.central.matrix]
+[split.peripheral.matrix]
 matrix_type = "normal"
 row_pins = ["P0_10", "P0_09", "P1_07", "P1_02", "P1_01"]
 col_pins = ["P0_31", "P0_29", "P0_02", "P1_15", "P1_13", "P1_11"]
 
+# Peripheral #1: Right half (nice!nano v2)
 [[split.peripheral]]
 rows = 5
 cols = 6
 row_offset = 5
 col_offset = 0
-# Peripheral battery is reported to the central and exposed to the host (new in v0.9)
 battery_adc_pin = "vddh"
-battery_user_description = "Peripheral"
+battery_user_description = "Right"
 
 [[split.peripheral.input_device.encoder]]
 pin_a = "P1_06"
@@ -162,7 +181,6 @@ row_pins = ["P0_10", "P0_09", "P1_07", "P1_02", "P1_01"]
 col_pins = ["P0_31", "P0_29", "P0_02", "P1_15", "P1_13", "P1_11"]
 
 [rmk]
-# 5 Bluetooth host profiles (same as ZMK)
 ble_profiles_num = 5
-# Idle sleep after 30 min without input (slower split link, battery reports held; any key wakes)
+# After 30 min without input, slow down the split BLE links to save battery on both halves; any key wakes immediately.
 split_central_sleep_timeout_seconds = 1800

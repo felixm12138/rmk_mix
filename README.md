@@ -1,150 +1,109 @@
-# MIX RMK Firmware
+# MIX RMK Firmware — Split Central Dongle Edition (RMK 0.9)
 
 ![Keyboard](https://img.shields.io/badge/Keyboard-MIX-black)
 ![Firmware](https://img.shields.io/badge/Firmware-RMK%200.9-orange)
+![Topology](https://img.shields.io/badge/Topology-Central%20Dongle-blue)
 ![Controller](https://img.shields.io/badge/Controller-nRF52840-green)
 
-[RMK](https://github.com/rmk-rs/rmk) firmware for the **CUBE_STUDIO MIX** wireless split keyboard (nRF52840). Configured entirely in `keyboard.toml` and built in the cloud by GitHub Actions; remap live with Vial.
+**省电型接收器主机版（Split Central Dongle）**：将 USB 接收器（已适配 **Holyiot-22046-USB / nRF52840 Open DFU Bootloader**）作为分体主机（Central），左手和右手都作为纯从机（Peripheral 0 / Peripheral 1）各自直接连接接收器。
 
-**CUBE_STUDIO MIX** 无线分体键盘的 RMK 固件（nRF52840）。所有配置都在 `keyboard.toml` 里，由 GitHub Actions 云端编译，可用 Vial 实时改键。
-
-## 官方资源 / Official Resources
-
-购买、使用说明和教程都在工作室官网 [cubekb.com](https://cubekb.com)。 / Shop, user guides and tutorials live on the studio website [cubekb.com](https://cubekb.com).
-
-* MIX 使用说明 / MIX user guide: [cubekb.com/wiki/products/mix](https://cubekb.com/wiki/products/mix)
-* 刷机教程 / Flashing firmware: [guides/flash-firmware](https://cubekb.com/wiki/guides/flash-firmware)
-* 蓝牙配对 / Bluetooth pairing: [guides/bluetooth](https://cubekb.com/wiki/guides/bluetooth)
-* Vial 改键 / Vial remapping: [guides/vial](https://cubekb.com/wiki/guides/vial)
-* RMK keyboard.toml: [guides/rmk-keyboard-toml](https://cubekb.com/wiki/guides/rmk-keyboard-toml)
-* 故障排查 / Troubleshooting: [guides/troubleshooting](https://cubekb.com/wiki/guides/troubleshooting)
-* 邮箱 / Email: [cubekb_studio@outlook.com](mailto:cubekb_studio@outlook.com) · QQ 群 / QQ group: **1037094476**
+**Power-saving Split Central Dongle edition**: The USB dongle (tuned for **Holyiot-22046-USB / nRF52840 Open DFU Bootloader**) acts as the split central, while both the left and right halves run as pure BLE peripherals connecting directly to the dongle.
 
 ---
 
-## 固件版本 / Firmware Editions
+## 分支对比 / Branch Comparison
 
-MIX 有三种固件，按购买时选择的配置使用对应的仓库。 / MIX ships with one of three firmwares — use the repository that matches your configuration.
-
-| 版本 Edition | 仓库 Repository | 连接 Connection | 主控 Controller | 触控板 Touchpad | 改键 Remapping |
-| --- | --- | --- | --- | --- | --- |
-| ZMK | [zmk-mix](https://github.com/felixm12138/zmk-mix) | 无线 BLE + USB / Wireless | nRF52840 | ✓ | ZMK Studio |
-| QMK + Vial | [qmk-vial-mix](https://github.com/felixm12138/qmk-vial-mix) | 有线 USB / Wired | RP2040 | ✓ | Vial |
-| RMK | [rmk_mix](https://github.com/felixm12138/rmk_mix) | 无线 BLE + USB / Wireless | nRF52840 | — | Vial |
-
-三个版本的默认键位一致。 / All three share the same default keymap.
-
----
-
-## 分支说明 / Branches
-
-本仓库提供三个分支，按你的无线连接方式选择（Dongle 均已适配 **Holyiot-22046-USB / nRF52840 Open DFU Bootloader**，CI 自动打包可直接烧录的 Nordic SDFU `.zip`）：
-
-This repository provides three branches depending on how you want to connect (both dongle branches are tuned for **Holyiot-22046-USB / nRF52840 Open DFU Bootloader** and auto-package ready-to-flash Nordic SDFU `.zip` files in CI):
-
-| 分支 Branch | RMK 版本 | 拓扑结构 Topology | 特点 Highlights |
+| 分支 Branch | RMK 版本 | 拓扑 Topology | 适用场景 Best For |
 | --- | --- | --- | --- |
-| [`master`](https://github.com/felixm12138/rmk_mix/tree/master) (当前 / current) | 0.9.0 | 左手主机 + 右手从机 / Left Central + Right Peripheral | 无需接收器，直连 5 个蓝牙设备；USB 接左手改键 / No dongle needed, 5 BLE profiles; Vial over left USB |
-| [`dongle`](https://github.com/felixm12138/rmk_mix/tree/dongle) | 0.9.0 | **接收器主机** + 左右手双从机 / **Central Dongle** + Left & Right Peripherals | **极致省电**（左手不再当主机，双边续航均可大幅提升）、单跳低延迟；USB 插接收器即支持 Vial 改键 / **Max battery life** (both halves are peripherals), single-hop latency; Vial over dongle USB |
-| [`dongle-trimode`](https://github.com/felixm12138/rmk_mix/tree/dongle-trimode) | main (0.10-dev) | 左手主机 + 右手从机 + **三模中继接收器** / Left Central + Right Peripheral + **Tri-mode Relay Dongle** | **真三模**：保留 5 个蓝牙直连通道 + 独立接收器通道（`SwitchToDongle` 一键切换），且**通过接收器可无线 Vial 改键** / **True tri-mode**: 5 BLE profiles + dedicated dongle slot (`SwitchToDongle`), plus **wireless Vial via dongle** |
-
-> 怎么选？
-> * **只用台式机 / 想要最长续航**：选 [`dongle`](https://github.com/felixm12138/rmk_mix/tree/dongle)。
-> * **需要在接收器和多台手机/平板/笔记本蓝牙间随时切换**：选 [`dongle-trimode`](https://github.com/felixm12138/rmk_mix/tree/dongle-trimode)。
-> * **不想插接收器**：直接用当前 `master`。
+| [`master`](https://github.com/felixm12138/rmk_mix/tree/master) | 0.9.0 | 左手主机 + 右手从机 / Left Central + Right Peripheral | 不插接收器，纯蓝牙直连 5 台设备 / No dongle, direct BLE to 5 hosts |
+| [`dongle`](https://github.com/felixm12138/rmk_mix/tree/dongle) (当前 / current) | 0.9.0 | **接收器主机** + 左右双从机 / **Central Dongle** + Left & Right Peripherals | **极致省电 + 单跳低延迟**：左手不再承担主机与广播功耗，左右续航均拉满，插入接收器即可用 Vial 改键 / **Max battery life + single-hop latency**: both halves run as peripherals; Vial works over the dongle USB |
+| [`dongle-trimode`](https://github.com/felixm12138/rmk_mix/tree/dongle-trimode) | main (0.10-dev) | 左手主机 + 右手从机 + **三模中继接收器** / Left Central + Right Peripheral + **Tri-mode Relay Dongle** | **真三模多设备切换**：保留 5 个蓝牙直连通道 + 独立接收器通道（`SwitchToDongle` 一键切），接收器支持无线 Vial 改键 / **True tri-mode**: 5 BLE profiles + dedicated dongle slot + wireless Vial relay |
 
 ---
 
-## 功能特性 / Features
+## 本分支特性 / Features
 
-* 无线分体（BLE），**主机端在左手**（RMK 版无触控板） / Wireless BLE split, **central on the left half** (this edition has no touchpad)
-* 5 个蓝牙配置 / 5 Bluetooth host profiles
-* 左右各一个滚轮（EC11） / A roller (EC11 encoder) on each half
-* 左右手电量都会上报给电脑 / Battery level of both halves is reported to the host
-* 30 分钟无操作进入休眠，按任意键唤醒 / Idle sleep after 30 min, any key wakes it
-* Vial 实时改键，6 层 / Live remapping in Vial, 6 layers
+* **极致续航 / Maximum battery life**：左手与右手均为纯从机（Peripheral），30 分钟无操作自动降频省电，按任意键秒醒（1500 mAh 电池双边续航可接近原本单右手的水平）。 / Both halves act as pure BLE peripherals with 30-min idle link slow-down and instant wake.
+* **单跳低延迟 / Single-hop latency**：左右手按键与滚轮各自直接发往接收器，不再经左手转发。 / Both halves report directly to the USB dongle without left-half relay overhead.
+* **即插即用 Vial / Live Vial over Dongle USB**：接收器插在电脑上即可直接打开 [Vial](https://get.vial.today) 或 [vial.rocks](https://vial.rocks) 改键，解锁组合键 **Esc + 1**。 / Open Vial while the dongle is plugged in over USB; unlock combo is **Esc + 1**.
+* **专为 Holyiot-22046-USB 优化 / Tuned for Holyiot-22046-USB**：
+  * Flash 起始地址 `0x1000`，存储区 `0xA0000`–`0xBFFFF`（安全避开 `0xE0000` Open DFU Bootloader）。
+  * 内置 32 kHz RC 晶振（500 ppm），显式关闭外部 DC/DC（`dcdc_reg0 = false`, `dcdc_reg1 = false`），无外置电感/晶振也可稳定启动。
+  * GitHub Actions 自动调用 `scripts/hex2dfu.py` 打包标准 Nordic SDFU `.zip`，彻底规避 nRF Connect Programmer v4.8+ 烧录裸 `.hex` 报 `InitCommandInvalid` 的问题。
 
 ---
 
 ## 下载固件 / Getting Firmware
 
-1. 打开仓库的 **Actions** 页面，点击 **Build RMK firmware** 最新一次成功的构建。
-2. 在页面底部 **Artifacts** 下载 `Mix-firmware_uf2` 并解压，里面有 central（主机端）和 peripheral（从机端）两个 `.uf2` 文件。
-
-1. Open **Actions** → the latest successful **Build RMK firmware** run.
-2. Download `Mix-firmware_uf2` under **Artifacts** and unzip it; it holds a central and a peripheral `.uf2`.
-
-## 刷机 / Flashing
-
-1. 快速双击控制器上的复位键，电脑上会出现一个 U 盘。 / Double-tap the reset button; a USB drive appears.
-2. **左手**拖入 central 文件，**右手**拖入 peripheral 文件，键盘会自动重启。 / Copy the **central** file to the **left** half and the **peripheral** file to the **right** half; each reboots automatically.
-3. 在电脑蓝牙设置中搜索 `Mix` 并配对。 / Search for `Mix` in your computer's Bluetooth settings and pair.
-
-左手也可以用组合键 **Esc + Backspace + 拇指区 Space + Enter** 进入刷机模式（只对左手/主机端有效）。
-On the left half you can also press **Esc + Backspace + thumb Space + Enter** to enter the bootloader (central only).
-
-> 从 RMK 0.9 以前的固件升级后，请在电脑上删除旧的 Mix 配对再重新配对。
-> After upgrading from firmware older than RMK 0.9, remove the old Mix pairing on your computer and pair again.
+1. 打开仓库 **Actions** 页面，进入 `dongle` 分支最新一次成功的 **Build RMK Dongle Firmware (v0.9 Central Dongle)** 构建。
+2. 在页面底部 **Artifacts** 下载：
+   * `Mix-dongle-dfu_zip` → 内含 `mix-dongle-central-dfu.zip`（**刷入接收器** / for the USB dongle）
+   * `Mix-halves-firmware_uf2` → 内含 `mix-left-peripheral.uf2`（**左手** / left half）和 `mix-right-peripheral.uf2`（**右手** / right half）
+   * `Mix-dongle-firmware_hex` → 原始 `.hex` 文件（供进阶用户或调试器使用 / raw `.hex` images）
 
 ---
 
-## 按键 / Keymap
+## 刷机步骤 / Flashing
 
-默认键位与 [ZMK 版](https://github.com/felixm12138/zmk-mix) 一致。 / The default keymap matches the [ZMK edition](https://github.com/felixm12138/zmk-mix).
+### 1. 刷入接收器（Holyiot-22046-USB） / Flash the Dongle
 
-| 层 Layer | 名称 Name | 进入方式 Access | 内容 Contents |
+1. 打开 **nRF Connect for Desktop → Programmer**。
+2. 插入接收器后，**按一下接收器尾部的复位键**，待顶部指示灯闪烁并在软件左上角识别为 `Open DFU Bootloader`。
+3. 点击 **Add file**，选择解压得到的 **`mix-dongle-central-dfu.zip`**（请务必选 `.zip`，不要选裸 `.hex`）。
+4. 点击 **Write** 写入，完成后接收器会自动重启并枚举为 USB 键盘 `Mix Dongle`。
+
+> 也可命令行烧录：`nrfutil device program --firmware mix-dongle-central-dfu.zip --serial-number <设备序列号>`
+
+### 2. 刷入左右手（nice!nano v2） / Flash Left & Right Halves
+
+1. 快速双击控制器的复位键，电脑会出现 U 盘。 / Double-tap the reset button on each half to mount the UF2 drive.
+2. **左手**拖入 `mix-left-peripheral.uf2`，**右手**拖入 `mix-right-peripheral.uf2`。 / Copy `mix-left-peripheral.uf2` to the **left** half and `mix-right-peripheral.uf2` to the **right** half.
+3. 接收器插在电脑上时，左右手开机后会自动搜索并绑定接收器，几秒内即可正常输入。
+
+> **如果左右手此前刷过其他分体固件导致无法配对 / Re-pairing after switching firmware**：
+> * 方案 A（按键清除）：若至少有一边已连上，按住 `LT(3, Space)`（右 Ctrl 左侧空格）并**长按 `Tab` 键 5 秒**清除接收器保存的分体绑定，随后重启左右手。
+> * 方案 B（彻底清空存储）：对接收器或左右手刷一次清空/重置固件后再重刷本次固件。
+
+---
+
+## 按键与层 / Keymap
+
+默认键位与 `master` 和 [zmk-mix](https://github.com/felixm12138/zmk-mix) 完全一致（包含右 Win = `RGui`、左右双滚轮）：
+
+| 层 Layer | 名称 Name | 进入方式 Access | 说明 Notes |
 | --- | --- | --- | --- |
 | 0 | `Default` | — | 数字行 + QWERTY / Number row + QWERTY |
-| 1 | `layer_1` | 按住左手 `MO 1` / hold left `MO 1` | F1–F12、`- = [ ]` |
-| 2 | `layer_2` | 按住右手 `MO 2` / hold right `MO 2` | 上档符号 / Shifted symbols `! @ # … { } < > ?` |
-| 3 | `BT` | 按住 RCtrl 左侧的 Space（单击为空格） / hold the `Space` next to RCtrl (tap = space) | 蓝牙配置 / Bluetooth profiles |
-| 4–5 | — | Vial | 空层，可自定义 / Spare layers for your own use |
+| 1 | `layer_1` | 按住左手 `MO 1` | F1–F12、`- = [ ]` |
+| 2 | `layer_2` | 按住右手 `MO 2` | 上档符号 / Shifted symbols `! @ # … { } < > ?` |
+| 3 | `BT` | 按住 RCtrl 左侧的 Space（单击为空格） | 无线与分体管理 / Wireless & split management |
+| 4–5 | — | Vial | 空层 / Spare layers |
 
-**蓝牙层 / Bluetooth layer**
+**Layer 3 无线/分体管理键位：**
 
-* 数字 `1`–`5`：切换蓝牙配置 1–5；**长按 5 秒**清除该配置并重新配对 / `1`–`5`: select BT profile 1–5; **hold 5 s** to clear that profile and re-pair
-* `Esc` 位置：清除当前配置的配对 / `Esc` position: clear the current profile's bond
-
-**滚轮 / Rollers**
-
-| 层 Layer | 左滚轮 Left | 右滚轮 Right |
-| --- | --- | --- |
-| 0 | 音量 / Volume | 滚动 / Scroll |
-| 1 | 音量 / Volume | 翻页 / Page Up · Down |
-| 2、3 | 音量 / Volume | 方向键 / Arrow Up · Down |
-
-**Vial 改键 / Remapping in Vial**
-
-USB 连接左手（主机端），用 [Vial](https://get.vial.today) 或 [vial.rocks](https://vial.rocks) 实时改键。解锁组合键为 **Esc + 1**。
-Connect the left (central) half over USB and open [Vial](https://get.vial.today) or [vial.rocks](https://vial.rocks). The unlock combo is **Esc + 1**.
+* `Tab`（**长按 5 秒**）：清除分体左右手配对记录，用于重新绑定左右手 / Hold 5 s to clear stored split peer bonds (`User9`)
+* `6`：切换接收器的 USB / BLE 输出（插电脑默认走 USB）/ Toggle USB vs BLE output (`User8`)
+* `1`–`5`：BLE 通道 1–5（仅当接收器切到 BLE 输出时使用）/ BLE profiles 1–5 (`User0`–`User4`)
+* `Esc`：清除当前 BLE 主机通道配对 / Clear current BLE host bond (`User7`)
 
 ---
 
-## 修改配置 / Customizing
-
-编辑 `keyboard.toml` 并推送，GitHub Actions 会自动编译。配置格式见 [RMK 文档](https://rmk.rs/docs/configuration)。
-Edit `keyboard.toml` and push; GitHub Actions builds automatically. See the [RMK docs](https://rmk.rs/docs/configuration) for the format.
-
-编译固定使用 RMK **0.9**（`.github/workflows/build.yml` 中的 `rmk_version`），避免新版本的配置格式变化导致编译失败。升级 RMK 时请先阅读官方迁移指南。
-Builds are pinned to RMK **0.9** (`rmk_version` in `.github/workflows/build.yml`) so a new release cannot break the build unannounced. Read the official migration guide before upgrading.
+## 目录结构 / Project Layout
 
 ```text
 .
-├── .github/workflows/build.yml   # Cloud build (RMK user_build workflow, pinned to 0.9)
-├── keyboard.toml                 # Matrix, pins, keymap, BLE, split, encoders
-└── vial.json                     # Vial layout definition
+├── .cargo/config.toml              # thumbv7em-none-eabihf + flip-link + KEYBOARD_TOML_PATH
+├── .github/workflows/build.yml     # Cloud build: central DFU .zip + left/right .uf2
+├── Cargo.toml                      # RMK 0.9 crates.io deps (central, peripheral, peripheral2)
+├── build.rs                        # memory.x + Vial layout compression
+├── keyboard.toml                   # 0x0 central dongle + left (id=0) & right (id=1) peripherals
+├── memory.x                        # 0x1000 start (Open DFU & Adafruit UF2 compatible)
+├── rust-toolchain.toml             # Rust 1.96.0
+├── scripts/hex2dfu.py              # Zero-dependency Nordic SDFU .zip packager
+├── src/
+│   ├── central.rs                  # Dongle central (skips 0x0 matrix task)
+│   ├── peripheral.rs               # Left half (id = 0)
+│   └── peripheral2.rs              # Right half (id = 1)
+└── vial.json                       # 10x6 Vial layout definition
 ```
 
----
-
-## 常见问题 / Troubleshooting
-
-* **左右手不通 / Halves not linking**：确认左手刷 central、右手刷 peripheral，且来自同一次构建。 / Make sure the left half runs central and the right half runs peripheral, from the same build.
-* **蓝牙连不上 / Can't connect**：长按对应配置的数字键 5 秒清除后重新配对。 / Hold the profile's number key for 5 s to clear it, then pair again.
-* 更多 / More: [蓝牙配对 Bluetooth pairing](https://cubekb.com/wiki/guides/bluetooth) · [故障排查 Troubleshooting](https://cubekb.com/wiki/guides/troubleshooting)
-
----
-
-## 致谢 / Credits
-
-* [RMK](https://github.com/rmk-rs/rmk) · [Vial](https://get.vial.today)
+修改 `keyboard.toml` 并推送即可自动云端重新编译。 / Edit `keyboard.toml` and push to trigger an automatic cloud build.
