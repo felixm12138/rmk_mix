@@ -36,6 +36,25 @@ MIX 有三种固件，按购买时选择的配置使用对应的仓库。 / MIX 
 
 ---
 
+## 分支说明 / Branches
+
+本仓库提供三个分支，按你的无线连接方式选择（Dongle 均已适配 **Holyiot-22046-USB / nRF52840 Open DFU Bootloader**，CI 自动打包可直接烧录的 Nordic SDFU `.zip`）：
+
+This repository provides three branches depending on how you want to connect (both dongle branches are tuned for **Holyiot-22046-USB / nRF52840 Open DFU Bootloader** and auto-package ready-to-flash Nordic SDFU `.zip` files in CI):
+
+| 分支 Branch | RMK 版本 | 拓扑结构 Topology | 特点 Highlights |
+| --- | --- | --- | --- |
+| [`master`](https://github.com/felixm12138/rmk_mix/tree/master) (当前 / current) | 0.9.0 | 左手主机 + 右手从机 / Left Central + Right Peripheral | 无需接收器，直连 5 个蓝牙设备；USB 接左手改键 / No dongle needed, 5 BLE profiles; Vial over left USB |
+| [`dongle`](https://github.com/felixm12138/rmk_mix/tree/dongle) | 0.9.0 | **接收器主机** + 左右手双从机 / **Central Dongle** + Left & Right Peripherals | **极致省电**（左手不再当主机，双边续航均可大幅提升）、单跳低延迟；USB 插接收器即支持 Vial 改键 / **Max battery life** (both halves are peripherals), single-hop latency; Vial over dongle USB |
+| [`dongle-trimode`](https://github.com/felixm12138/rmk_mix/tree/dongle-trimode) | main (0.10-dev) | 左手主机 + 右手从机 + **三模中继接收器** / Left Central + Right Peripheral + **Tri-mode Relay Dongle** | **真三模**：保留 5 个蓝牙直连通道 + 独立接收器通道（`SwitchToDongle` 一键切换），且**通过接收器可无线 Vial 改键** / **True tri-mode**: 5 BLE profiles + dedicated dongle slot (`SwitchToDongle`), plus **wireless Vial via dongle** |
+
+> 怎么选？
+> * **只用台式机 / 想要最长续航**：选 [`dongle`](https://github.com/felixm12138/rmk_mix/tree/dongle)。
+> * **需要在接收器和多台手机/平板/笔记本蓝牙间随时切换**：选 [`dongle-trimode`](https://github.com/felixm12138/rmk_mix/tree/dongle-trimode)。
+> * **不想插接收器**：直接用当前 `master`。
+
+---
+
 ## 功能特性 / Features
 
 * 无线分体（BLE），**主机端在左手**（RMK 版无触控板） / Wireless BLE split, **central on the left half** (this edition has no touchpad)
