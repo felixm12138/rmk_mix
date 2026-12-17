@@ -74,7 +74,7 @@ TRNS TRNS TRNS TRNS TRNS TRNS                                          TRNS TRNS
 encoders = [["AudioVolUp", "AudioVolDown"], ["Up", "Down"]]
 
 # Layer 3 - Tri-mode Wireless Control (hold the Space next to RCtrl)
-# With ble_profiles_num = 5 (N = 5):
+# With num_ble_profiles = 5 (N = 5):
 #   User0-User4 (1-5):  select BLE profile 1-5 (hold 5 s to pair a new host)
 #   User7       (Esc):  clear current BLE profile bond
 #   User10      (6):    SwitchToDongle = User(N+5); tap to switch to Dongle, hold 5 s to pair a new Dongle
@@ -177,6 +177,6 @@ row_pins = ["P0_10", "P0_09", "P1_07", "P1_02", "P1_01"]
 col_pins = ["P0_31", "P0_29", "P0_02", "P1_15", "P1_13", "P1_11"]
 
 [rmk]
-ble_profiles_num = 5
+num_ble_profiles = 5
 split_central_sleep_timeout_seconds = 1800
 dongle_pairing_window_secs = 30

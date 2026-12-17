@@ -86,7 +86,7 @@
 | 3 | `BT` | 按住 RCtrl 左侧的 Space（单击为空格） | 三模无线切换与配对 / Tri-mode wireless control |
 | 4–5 | — | Vial | 空层 / Spare layers |
 
-**Layer 3 三模无线控制键位（`ble_profiles_num = 5`）：**
+**Layer 3 三模无线控制键位（`num_ble_profiles = 5`）：**
 
 * **`6`**（`User10` / `SwitchToDongle`）：**单击**切换到接收器通道；**长按 5 秒**配对新接收器 / Tap for Dongle slot; hold 5 s to pair a new dongle
 * **`1`–`5`**（`User0`–`User4`）：**单击**切换蓝牙通道 1–5；**长按 5 秒**配对新主机 / Tap for BLE profile 1–5; hold 5 s to pair a new host
@@ -106,7 +106,7 @@
 ├── build.rs                        # memory.x + Vial layout compression
 ├── keyboard.toml                   # Split central (left) + peripheral (right) + tri-mode keymap
 ├── memory.x                        # 0x1000 start (Adafruit UF2 bootloader)
-├── rust-toolchain.toml             # Rust 1.96.0
+├── rust-toolchain.toml             # Rust stable
 ├── scripts/hex2dfu.py              # Zero-dependency Nordic SDFU .zip packager
 ├── src/
 │   ├── central.rs                  # Left half (central)
@@ -116,7 +116,7 @@
 │   ├── Cargo.toml                  # RMK main @ cc8451e, features: dongle+vial+storage+nrf52840_ble
 │   ├── build.rs
 │   ├── memory.x                    # 0x1000 start (Nordic Open DFU Bootloader)
-│   ├── rust-toolchain.toml
+│   ├── rust-toolchain.toml         # Rust stable
 │   └── src/main.rs                 # nRF52840 BLE-to-USB HID + Vial relay (DCDC off, LFRC 500 ppm)
 └── vial.json                       # 10x6 Vial layout definition
 ```
