@@ -37,7 +37,7 @@ jobs:
         with:
           key: rmk-main-central-dongle-100ma
 
-      - name: Patch RMK (USB 100 mA + fast split reconnect)
+      - name: Patch RMK (USB 100 mA + 4 ms poll + fast split reconnect)
         run: |
           git init /tmp/rmk-src
           git -C /tmp/rmk-src remote add origin https://github.com/rmk-rs/rmk.git
@@ -57,6 +57,16 @@ jobs:
               "/tmp/rmk-src/rmk/src/usb/mod.rs",
               "usb_config.max_power = 450;",
               "usb_config.max_power = 100;",
+          )
+
+          replace_exact(
+              "/tmp/rmk-src/rmk/src/usb/mod.rs",
+              """            request_handler: Some(request_handler),
+                      poll_ms: 1,
+                      max_packet_size: $max_packet,""",
+              """            request_handler: Some(request_handler),
+                      poll_ms: 4,
+                      max_packet_size: $max_packet,""",
           )
 
           replace_exact(
