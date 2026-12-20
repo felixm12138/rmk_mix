@@ -1,4 +1,4 @@
-name: Build RMK Dongle Firmware (v0.9 Central Dongle)
+name: Build RMK Dongle Firmware (Central Dongle)
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
 
 env:
   RUST_MIN_STACK: "67108864"
-  RUST_TOOLCHAIN: "1.96.0"
+  RMK_REV: "cc8451e258bb294523f8447682c2ece76ce80556"
 
 jobs:
   build:
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: dtolnay/rust-toolchain@1.96.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: thumbv7em-none-eabihf
           components: llvm-tools
@@ -35,7 +35,17 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: rmk-0.9-central-dongle
+          key: rmk-main-central-dongle-100ma
+
+      - name: Patch RMK USB max_power (450 mA -> 100 mA for unpowered USB hubs)
+        run: |
+          git init /tmp/rmk-src
+          git -C /tmp/rmk-src remote add origin https://github.com/rmk-rs/rmk.git
+          git -C /tmp/rmk-src fetch --depth 1 origin "$RMK_REV"
+          git -C /tmp/rmk-src checkout FETCH_HEAD
+          sed -i 's/usb_config\.max_power = 450;/usb_config.max_power = 100;/' /tmp/rmk-src/rmk/src/usb/mod.rs
+          grep -n "usb_config.max_power = 100;" /tmp/rmk-src/rmk/src/usb/mod.rs
+          printf '\n[patch."https://github.com/rmk-rs/rmk"]\nrmk = { path = "/tmp/rmk-src/rmk" }\n' >> Cargo.toml
 
       - name: Build central (dongle) and left/right peripherals
         run: cargo build --release
@@ -55,7 +65,7 @@ jobs:
 
           ls -lh dist/dfu dist/uf2 dist/hex
 
-      - name: Upload Dongle DFU ZIP (for Holyiot-22046-USB / nRF Connect Programmer)
+      - name: Upload Dongle DFU ZIP (for Holyiot-22046-USB / nrfutil-device)
         uses: actions/upload-artifact@v7
         with:
           name: Mix-dongle-dfu_zip

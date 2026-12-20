@@ -1,7 +1,7 @@
-# MIX RMK Firmware — Split Central Dongle Edition (RMK 0.9)
+# MIX RMK Firmware — Split Central Dongle Edition (RMK main / cc8451e)
 
 ![Keyboard](https://img.shields.io/badge/Keyboard-MIX-black)
-![Firmware](https://img.shields.io/badge/Firmware-RMK%200.9-orange)
+![Firmware](https://img.shields.io/badge/Firmware-RMK%20main%20(cc8451e)-orange)
 ![Topology](https://img.shields.io/badge/Topology-Central%20Dongle-blue)
 ![Controller](https://img.shields.io/badge/Controller-nRF52840-green)
 
@@ -16,26 +16,29 @@
 | 分支 Branch | RMK 版本 | 拓扑 Topology | 适用场景 Best For |
 | --- | --- | --- | --- |
 | [`master`](https://github.com/felixm12138/rmk_mix/tree/master) | 0.9.0 | 左手主机 + 右手从机 / Left Central + Right Peripheral | 不插接收器，纯蓝牙直连 5 台设备 / No dongle, direct BLE to 5 hosts |
-| [`dongle`](https://github.com/felixm12138/rmk_mix/tree/dongle) (当前 / current) | 0.9.0 | **接收器主机** + 左右双从机 / **Central Dongle** + Left & Right Peripherals | **极致省电 + 单跳低延迟**：左手不再承担主机与广播功耗，左右续航均拉满，插入接收器即可用 Vial 改键 / **Max battery life + single-hop latency**: both halves run as peripherals; Vial works over the dongle USB |
+| [`dongle`](https://github.com/felixm12138/rmk_mix/tree/dongle) (当前 / current) | main (`cc8451e`) | **接收器主机** + 左右双从机 / **Central Dongle** + Left & Right Peripherals | **极致省电 + 单跳低延迟**：左手不再承担主机与广播功耗，左右续航均拉满，插入接收器即可用 Vial 改键 / **Max battery life + single-hop latency**: both halves run as peripherals; Vial works over the dongle USB |
 | [`dongle-trimode`](https://github.com/felixm12138/rmk_mix/tree/dongle-trimode) | main (0.10-dev) | 左手主机 + 右手从机 + **三模中继接收器** / Left Central + Right Peripheral + **Tri-mode Relay Dongle** | **真三模多设备切换**：保留 5 个蓝牙直连通道 + 独立接收器通道（`SwitchToDongle` 一键切），接收器支持无线 Vial 改键 / **True tri-mode**: 5 BLE profiles + dedicated dongle slot + wireless Vial relay |
 
 ---
 
 ## 本分支特性 / Features
 
-* **极致续航 / Maximum battery life**：左手与右手均为纯从机（Peripheral），30 分钟无操作自动降频省电，按任意键秒醒（1500 mAh 电池双边续航可接近原本单右手的水平）。 / Both halves act as pure BLE peripherals with 30-min idle link slow-down and instant wake.
+* **极致续航 / Maximum battery life**：左手与右手均为纯从机（Peripheral），平时通过 `async_matrix` 中断休眠省电、按任意键秒醒；接收器本身设置 `split_central_sleep_timeout_seconds = 0`，避免 5 分钟后无蓝牙主机导致接收器休眠断扫。 / Both halves act as pure BLE peripherals with low-power `async_matrix` idle; the 0-key USB dongle keeps `split_central_sleep_timeout_seconds = 0` so it never sleeps and stops scanning.
+* **双从机稳定连接 / Reliable dual-peripheral linking**：基于 RMK `main` (`cc8451e`)，包含双从机事件订阅修复（PR #1139 / #1243）、BLE 栈内存与启动 PHY 延迟修复，彻底解决只能连上单边的问题。 / Built on RMK `main` (`cc8451e`) with dual-peripheral event subscriber fixes (PR #1139 / #1243) and BLE startup fixes.
+* **满功率射频 / Max +8 dBm TX power**：三端均开启 `default_tx_power = 8`（nRF52840 最大发射功率，双向链路余量提升 +16 dB），大幅改善连接距离与远距离延迟。 / All three nodes run at `+8 dBm` TX power for stronger range and lower lag.
+* **无源扩展坞兼容 / Unpowered USB hub compatible**：CI 自动将 RMK 默认 USB 申报电流从 `450 mA` 降至 **`100 mA`**，直插桌面无源扩展坞即可识别（不再报 Code 10 / `0xC000009A`）。 / CI patches USB `max_power` from `450 mA` to `100 mA` so unpowered desktop hubs enumerate cleanly.
 * **单跳低延迟 / Single-hop latency**：左右手按键与滚轮各自直接发往接收器，不再经左手转发。 / Both halves report directly to the USB dongle without left-half relay overhead.
 * **即插即用 Vial / Live Vial over Dongle USB**：接收器插在电脑上即可直接打开 [Vial](https://get.vial.today) 或 [vial.rocks](https://vial.rocks) 改键，解锁组合键 **Esc + 1**。 / Open Vial while the dongle is plugged in over USB; unlock combo is **Esc + 1**.
 * **专为 Holyiot-22046-USB 优化 / Tuned for Holyiot-22046-USB**：
   * Flash 起始地址 `0x1000`，存储区 `0xA0000`–`0xBFFFF`（安全避开 `0xE0000` Open DFU Bootloader）。
   * 内置 32 kHz RC 晶振（500 ppm），显式关闭外部 DC/DC（`dcdc_reg0 = false`, `dcdc_reg1 = false`），无外置电感/晶振也可稳定启动。
-  * GitHub Actions 自动调用 `scripts/hex2dfu.py` 打包标准 Nordic SDFU `.zip`，彻底规避 nRF Connect Programmer v4.8+ 烧录裸 `.hex` 报 `InitCommandInvalid` 的问题。
+  * GitHub Actions 自动调用 `scripts/hex2dfu.py` 打包标准 Nordic SDFU `.zip`。
 
 ---
 
 ## 下载固件 / Getting Firmware
 
-1. 打开仓库 **Actions** 页面，进入 `dongle` 分支最新一次成功的 **Build RMK Dongle Firmware (v0.9 Central Dongle)** 构建。
+1. 打开仓库 **Actions** 页面，进入 `dongle` 分支最新一次成功的 **Build RMK Dongle Firmware (Central Dongle)** 构建。
 2. 在页面底部 **Artifacts** 下载：
    * `Mix-dongle-dfu_zip` → 内含 `mix-dongle-central-dfu.zip`（**刷入接收器** / for the USB dongle）
    * `Mix-halves-firmware_uf2` → 内含 `mix-left-peripheral.uf2`（**左手** / left half）和 `mix-right-peripheral.uf2`（**右手** / right half）
@@ -47,12 +50,20 @@
 
 ### 1. 刷入接收器（Holyiot-22046-USB） / Flash the Dongle
 
-1. 打开 **nRF Connect for Desktop → Programmer**。
-2. 插入接收器后，**按一下接收器尾部的复位键**，待顶部指示灯闪烁并在软件左上角识别为 `Open DFU Bootloader`。
-3. 点击 **Add file**，选择解压得到的 **`mix-dongle-central-dfu.zip`**（请务必选 `.zip`，不要选裸 `.hex`）。
-4. 点击 **Write** 写入，完成后接收器会自动重启并枚举为 USB 键盘 `Mix Dongle`。
+> **注意**：nRF Connect Programmer v4.8.1 界面对 `Open DFU Bootloader` 导入 `.zip` 会将 Write 按钮置灰，导入裸 `.hex` 会触发 `InitCommandInvalid` Bug。请使用 nRF Connect 自带的命令行工具 **`nrfutil-device.exe`** 直接写入 `.zip`。
 
-> 也可命令行烧录：`nrfutil device program --firmware mix-dongle-central-dfu.zip --serial-number <设备序列号>`
+1. 先关闭 nRF Connect Programmer（避免占用串口）。
+2. 插入接收器，**按一下接收器尾部的复位键**进入 `Open DFU Bootloader`。
+3. 查看设备序列号并写入解压得到的 **`mix-dongle-central-dfu.zip`**：
+
+```powershell
+# 示例（Windows，路径替换为 nRF Connect 自带的实际路径）
+$nrfutil = Get-ChildItem "$env:APPDATA\nrfconnect\nrfutil-sandboxes" -Recurse -Filter "nrfutil-device.exe" | Select-Object -First 1 -ExpandProperty FullName
+& $nrfutil list
+& $nrfutil program --firmware "mix-dongle-central-dfu.zip" --serial-number <设备序列号>
+```
+
+完成后接收器会自动重启并枚举为 USB 键盘 `Mix Dongle`（仅申告 `100 mA`，桌面无源扩展坞也可直接识别）。
 
 ### 2. 刷入左右手（nice!nano v2） / Flash Left & Right Halves
 
@@ -93,11 +104,11 @@
 .
 ├── .cargo/config.toml              # thumbv7em-none-eabihf + flip-link + KEYBOARD_TOML_PATH
 ├── .github/workflows/build.yml     # Cloud build: central DFU .zip + left/right .uf2
-├── Cargo.toml                      # RMK 0.9 crates.io deps (central, peripheral, peripheral2)
+├── Cargo.toml                      # RMK main (cc8451e) deps (central, peripheral, peripheral2)
 ├── build.rs                        # memory.x + Vial layout compression
 ├── keyboard.toml                   # 0x0 central dongle + left (id=0) & right (id=1) peripherals
 ├── memory.x                        # 0x1000 start (Open DFU & Adafruit UF2 compatible)
-├── rust-toolchain.toml             # Rust 1.96.0
+├── rust-toolchain.toml             # Rust stable
 ├── scripts/hex2dfu.py              # Zero-dependency Nordic SDFU .zip packager
 ├── src/
 │   ├── central.rs                  # Dongle central (skips 0x0 matrix task)

@@ -1,4 +1,4 @@
-# RMK keyboard configuration for CUBE_STUDIO MIX — Split Central Dongle Edition (RMK v0.9)
+# RMK keyboard configuration for CUBE_STUDIO MIX — Split Central Dongle Edition (RMK main / cc8451e)
 # Topology:
 #   - Central:      USB Dongle (Holyiot-22046-USB / nRF52840 Open DFU Bootloader, 0 keys)
 #   - Peripheral 0: Left half  (nice!nano v2, rows 0..5, left encoder id 0)
@@ -116,6 +116,8 @@ encoders = [["AudioVolUp", "AudioVolDown"], ["ms_whlu", "ms_whld"]]
 
 [ble]
 enabled = true
+# Max nRF52840 TX power (+8 dBm) for stable wireless range on compact USB dongles
+default_tx_power = 8
 
 [host]
 # Unlock combination for Vial: press Esc + 1 together
@@ -142,6 +144,8 @@ rows = 5
 cols = 6
 row_offset = 0
 col_offset = 0
+
+[split.peripheral.battery]
 battery_adc_pin = "vddh"
 battery_user_description = "Left"
 
@@ -164,6 +168,8 @@ rows = 5
 cols = 6
 row_offset = 5
 col_offset = 0
+
+[split.peripheral.battery]
 battery_adc_pin = "vddh"
 battery_user_description = "Right"
 
@@ -181,6 +187,8 @@ row_pins = ["P0_10", "P0_09", "P1_07", "P1_02", "P1_01"]
 col_pins = ["P0_31", "P0_29", "P0_02", "P1_15", "P1_13", "P1_11"]
 
 [rmk]
-ble_profiles_num = 5
-# After 30 min without input, slow down the split BLE links to save battery on both halves; any key wakes immediately.
-split_central_sleep_timeout_seconds = 1800
+num_ble_profiles = 5
+# Keep 0 on a 0-key USB central dongle: prevents the 300 s BLE host advertising
+# timeout from sleeping the dongle and permanently halting peripheral scanning.
+# Both battery halves still enter deep low-power idle via async_matrix on their own.
+split_central_sleep_timeout_seconds = 0

@@ -15,7 +15,7 @@ mod keyboard_central {
 
         let mut wpm_processor = ::rmk::processor::builtin::wpm::WpmProcessor::new();
         let mut usb_transport =
-            ::rmk::usb::UsbTransport::new(driver, rmk_config.device_config)
+            ::rmk::usb::UsbTransport::new(driver, rmk_config.device_config.clone())
                 .with_host_service(&host_service);
         let mut ble_transport = ::rmk::ble::BleTransport::new(
             ble_controller,
