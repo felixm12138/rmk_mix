@@ -8,6 +8,7 @@ on:
 
 env:
   RUST_MIN_STACK: "67108864"
+  RMK_REV: "cc8451e258bb294523f8447682c2ece76ce80556"
 
 jobs:
   build:
@@ -37,7 +38,18 @@ jobs:
           workspaces: |
             . -> target
             dongle -> target
-          key: rmk-main-trimode-dongle
+          key: rmk-main-trimode-dongle-100ma
+
+      - name: Patch RMK USB max_power (450 mA -> 100 mA for unpowered USB hubs)
+        run: |
+          git init /tmp/rmk-src
+          git -C /tmp/rmk-src remote add origin https://github.com/rmk-rs/rmk.git
+          git -C /tmp/rmk-src fetch --depth 1 origin "$RMK_REV"
+          git -C /tmp/rmk-src checkout FETCH_HEAD
+          sed -i 's/usb_config\.max_power = 450;/usb_config.max_power = 100;/' /tmp/rmk-src/rmk/src/usb/mod.rs
+          grep -n "usb_config.max_power = 100;" /tmp/rmk-src/rmk/src/usb/mod.rs
+          printf '\n[patch."https://github.com/rmk-rs/rmk"]\nrmk = { path = "/tmp/rmk-src/rmk" }\n' >> Cargo.toml
+          printf '\n[patch."https://github.com/rmk-rs/rmk"]\nrmk = { path = "/tmp/rmk-src/rmk" }\n' >> dongle/Cargo.toml
 
       - name: Build keyboard halves (left central + right peripheral)
         run: cargo build --release

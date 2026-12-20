@@ -122,6 +122,8 @@ combos = [
 
 [ble]
 enabled = true
+# Max nRF52840 TX power (+8 dBm) for stable wireless range on compact USB dongles
+default_tx_power = 8
 
 [host]
 # Unlock combination for Vial (works both over left USB and wirelessly through the Dongle)

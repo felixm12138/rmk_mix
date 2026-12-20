@@ -16,7 +16,7 @@
 | 分支 Branch | RMK 版本 | 拓扑 Topology | 适用场景 Best For |
 | --- | --- | --- | --- |
 | [`master`](https://github.com/felixm12138/rmk_mix/tree/master) | 0.9.0 | 左手主机 + 右手从机 / Left Central + Right Peripheral | 不插接收器，纯蓝牙直连 5 台设备 / No dongle, direct BLE to 5 hosts |
-| [`dongle`](https://github.com/felixm12138/rmk_mix/tree/dongle) | 0.9.0 | **接收器主机** + 左右双从机 / **Central Dongle** + Left & Right Peripherals | **极致省电 + 单跳低延迟**：左右手均为从机，续航最长；但不支持脱离接收器直连手机/平板蓝牙 / **Max battery life + single-hop latency**; requires the dongle |
+| [`dongle`](https://github.com/felixm12138/rmk_mix/tree/dongle) | main (`cc8451e`) | **接收器主机** + 左右双从机 / **Central Dongle** + Left & Right Peripherals | **极致省电 + 单跳低延迟**：左右手均为从机，续航最长；但不支持脱离接收器直连手机/平板蓝牙 / **Max battery life + single-hop latency**; requires the dongle |
 | [`dongle-trimode`](https://github.com/felixm12138/rmk_mix/tree/dongle-trimode) (当前 / current) | main (`cc8451e`) | 左手主机 + 右手从机 + **三模中继接收器** / Left Central + Right Peripheral + **Tri-mode Relay Dongle** | **真三模多设备切换**：5 个蓝牙直连 + 独立接收器通道，支持 BIOS/无蓝牙台式机 + 无线 Vial 改键 / **True tri-mode**: 5 BLE profiles + dedicated dongle slot + wireless Vial |
 
 > **续航说明 / Battery note**：本分支中左手仍是分体主机，所以左手续航与 `master` 基本一致；如果你不需要多设备蓝牙直连、追求左手极致省电，请选 [`dongle`](https://github.com/felixm12138/rmk_mix/tree/dongle) 分支。
@@ -31,10 +31,12 @@
   * **USB 有线模式**：数据线插左手自动走有线（或 `LT(3, Space) + 7` 手动切换 USB/无线）。
 * **无线 Vial 改键 / Wireless Vial via Dongle**：键盘与接收器两端均开启了 `vial` 协议转发，插着接收器即可直接用 [Vial](https://get.vial.today) 或 [vial.rocks](https://vial.rocks) 无线改键（解锁组合键 **Esc + 1**）。
 * **左右手电量上报 / Dual battery reporting**：走蓝牙直连时，左手和右手电量均上报给电脑。
+* **满功率射频 / Max +8 dBm TX power**：键盘端与接收器端均开启 `+8 dBm` 最大发射功率（双向链路余量提升 +16 dB），大幅改善连接距离与延迟。 / Both keyboard and dongle run at `+8 dBm` TX power for stronger range and lower lag.
+* **无源扩展坞兼容 / Unpowered USB hub compatible**：CI 自动将 RMK 默认 USB 申报电流从 `450 mA` 降至 **`100 mA`**，直插桌面无源扩展坞即可识别（不再报 Code 10 / `0xC000009A`）。 / CI patches USB `max_power` from `450 mA` to `100 mA` so unpowered desktop hubs enumerate cleanly.
 * **专为 Holyiot-22046-USB 优化 / Tuned for Holyiot-22046-USB**：
   * Flash 起始地址 `0x1000`，接收器绑定存储区 `0xA0000`–`0xA5FFF`（安全避开 `0xE0000` Open DFU Bootloader）。
   * 内置 32 kHz RC 晶振（500 ppm），显式关闭外部 DC/DC（`dcdc.reg0 = false`, `dcdc.reg1 = false`）。
-  * GitHub Actions 自动打包标准 Nordic SDFU `.zip`，直接导入 nRF Connect Programmer 烧录，无 `InitCommandInvalid` 报错。
+  * GitHub Actions 自动打包标准 Nordic SDFU `.zip`。
 
 ---
 
@@ -52,10 +54,20 @@
 
 ### 1. 刷入接收器（Holyiot-22046-USB） / Flash the Dongle
 
-1. 打开 **nRF Connect for Desktop → Programmer**。
-2. 插入接收器后，**按一下接收器尾部的复位键**进入 `Open DFU Bootloader`。
-3. 点击 **Add file**，选择 **`mix-trimode-dongle-dfu.zip`**（务必选 `.zip`）。
-4. 点击 **Write** 写入，完成后接收器会自动重启为 `Mix Dongle`。
+> **注意**：nRF Connect Programmer v4.8.1 界面对 `Open DFU Bootloader` 导入 `.zip` 会将 Write 按钮置灰，导入裸 `.hex` 会触发 `InitCommandInvalid` Bug。请使用 nRF Connect 自带的命令行工具 **`nrfutil-device.exe`** 直接写入 `.zip`。
+
+1. 先关闭 nRF Connect Programmer（避免占用串口）。
+2. 插入接收器，**按一下接收器尾部的复位键**进入 `Open DFU Bootloader`。
+3. 查看设备序列号并写入 **`mix-trimode-dongle-dfu.zip`**：
+
+```powershell
+# 示例（Windows，路径替换为 nRF Connect 自带的实际路径）
+$nrfutil = Get-ChildItem "$env:APPDATA\nrfconnect\nrfutil-sandboxes" -Recurse -Filter "nrfutil-device.exe" | Select-Object -First 1 -ExpandProperty FullName
+& $nrfutil list
+& $nrfutil program --firmware "mix-trimode-dongle-dfu.zip" --serial-number <设备序列号>
+```
+
+完成后接收器会自动重启为 `Mix Dongle`（仅申告 `100 mA`，桌面无源扩展坞也可直接识别）。
 
 ### 2. 刷入左右手（nice!nano v2） / Flash Left & Right Halves
 
