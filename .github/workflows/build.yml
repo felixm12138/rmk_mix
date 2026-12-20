@@ -37,14 +37,49 @@ jobs:
         with:
           key: rmk-main-central-dongle-100ma
 
-      - name: Patch RMK USB max_power (450 mA -> 100 mA for unpowered USB hubs)
+      - name: Patch RMK (USB 100 mA + fast split reconnect)
         run: |
           git init /tmp/rmk-src
           git -C /tmp/rmk-src remote add origin https://github.com/rmk-rs/rmk.git
           git -C /tmp/rmk-src fetch --depth 1 origin "$RMK_REV"
           git -C /tmp/rmk-src checkout FETCH_HEAD
-          sed -i 's/usb_config\.max_power = 450;/usb_config.max_power = 100;/' /tmp/rmk-src/rmk/src/usb/mod.rs
-          grep -n "usb_config.max_power = 100;" /tmp/rmk-src/rmk/src/usb/mod.rs
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_exact(path_str: str, target: str, replacement: str) -> None:
+              p = Path(path_str)
+              text = p.read_text(encoding="utf-8")
+              assert target in text, f"Target snippet not found in {path_str}"
+              assert text.count(target) == 1, f"Target snippet appeared multiple times in {path_str}"
+              p.write_text(text.replace(target, replacement, 1), encoding="utf-8")
+
+          replace_exact(
+              "/tmp/rmk-src/rmk/src/usb/mod.rs",
+              "usb_config.max_power = 450;",
+              "usb_config.max_power = 100;",
+          )
+
+          replace_exact(
+              "/tmp/rmk-src/rmk/src/split/ble/peripheral.rs",
+              """    if let Some(addr) = central_addr {
+                  let directed = Adv::Directed(Address::random(addr));
+                  match advertise(peripheral, &server.server, directed, None, Duration::from_secs(10)).await {
+                      Err(BleHostError::BleHost(Error::Timeout)) => warn!("[adv] Try update central_addr"),
+                      result => return result,
+                  }
+              }""",
+              """    // Skip 10s Adv::Directed blind spot: Adv::SplitPeripheral (ADV_IND) is
+              // accepted immediately by both central.connect() and central.start_scan().
+              let _ = central_addr;""",
+          )
+
+          replace_exact(
+              "/tmp/rmk-src/rmk/src/split/ble/central.rs",
+              "            let session = start_scan(stack, SPLIT_CENTRAL_SCAN_WINDOW, &[]).await;",
+              "            PERIPHERAL_FOUND.reset();\n            let session = start_scan(stack, SPLIT_CENTRAL_SCAN_WINDOW, &[]).await;",
+          )
+          PY
+          git -C /tmp/rmk-src diff
           printf '\n[patch."https://github.com/rmk-rs/rmk"]\nrmk = { path = "/tmp/rmk-src/rmk" }\n' >> Cargo.toml
 
       - name: Build central (dongle) and left/right peripherals
