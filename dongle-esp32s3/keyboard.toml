@@ -5,8 +5,8 @@
 #   - Peripheral 1: Right half (nice!nano v2, nRF52840, rows 5..10, right encoder id 1, Cirque Pinnacle SPI)
 
 [keyboard]
-name = "Mix ESP32S3 Dongle"
-product_name = "Mix ESP32S3 Dongle"
+name = "Mix S3 Dongle"
+product_name = "Mix S3 Dongle"
 vendor_id = 0xFEED
 product_id = 0xCAD3
 manufacturer = "Cube_Studio"
