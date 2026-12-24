@@ -78,6 +78,8 @@ mod keyboard_central {
         use ::esp_hal::time::Rate;
         use ::rmk::core_traits::Runnable;
 
+        ::esp_println::println!("[BOOT] 5: entry run_all");
+
         // The USB dongle has a 0x0 local matrix; keep `matrix` out of `run_all!`.
         let _ = &mut matrix;
 
@@ -135,6 +137,8 @@ mod keyboard_central {
             ],
         )
         .with_host_service(&host_service);
+
+        ::esp_println::println!("[BOOT] 6: lcd+usb ready");
 
         ::rmk::run_all!(
             storage,

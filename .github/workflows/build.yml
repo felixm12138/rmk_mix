@@ -216,9 +216,27 @@ jobs:
           )
 
           replace_exact(
+              "/tmp/rmk-src/rmk-macro/src/codegen/chip/flash.rs",
+              "::esp_storage::FlashStorage::new(p.FLASH).multicore_auto_park()",
+              "::esp_storage::FlashStorage::new(p.FLASH)",
+          )
+
+          replace_exact(
+              "/tmp/rmk-src/rmk-macro/src/codegen/chip/chip_init.rs",
+              "::esp_println::logger::init_logger_from_env();",
+              '::esp_println::logger::init_logger_from_env(); ::esp_println::println!("[BOOT] 1: entry");',
+          )
+
+          replace_exact(
               "/tmp/rmk-src/rmk-macro/src/codegen/chip/chip_init.rs",
               "::esp_alloc::heap_allocator!(size: 72 * 1024);",
-              "::esp_alloc::heap_allocator!(size: 144 * 1024);",
+              '::esp_println::println!("[BOOT] 2: hal_init ok"); ::esp_alloc::heap_allocator!(size: 144 * 1024);',
+          )
+
+          replace_exact(
+              "/tmp/rmk-src/rmk-macro/src/codegen/chip/chip_init.rs",
+              "#rtos_init\n                #ble_init",
+              '#rtos_init\n                ::esp_println::println!("[BOOT] 3: rtos ok");\n                #ble_init\n                ::esp_println::println!("[BOOT] 4: ble ok");',
           )
           PY
           git -C /tmp/rmk-src diff
