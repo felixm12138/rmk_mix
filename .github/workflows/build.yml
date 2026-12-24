@@ -1,4 +1,4 @@
-name: Build RMK Dongle Firmware (Central Dongle)
+name: Build RMK ESP32-S3 Dongle & nRF52840 Halves
 
 on:
   workflow_dispatch:
@@ -11,7 +11,8 @@ env:
   RMK_REV: "cc8451e258bb294523f8447682c2ece76ce80556"
 
 jobs:
-  build:
+  build-halves:
+    name: Build nRF52840 Left & Right Halves (+ Cirque Trackpad)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -35,9 +36,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: rmk-main-central-dongle-100ma
+          key: rmk-main-halves-trackpad
 
-      - name: Patch RMK (USB 100 mA + 4 ms poll + fast reconnect + nRF52 GPIO LATCH reset)
+      - name: Patch RMK (fast reconnect + nRF52 GPIO LATCH reset)
         run: |
           git init /tmp/rmk-src
           git -C /tmp/rmk-src remote add origin https://github.com/rmk-rs/rmk.git
@@ -54,22 +55,6 @@ jobs:
               p.write_text(text.replace(target, replacement, 1), encoding="utf-8")
 
           replace_exact(
-              "/tmp/rmk-src/rmk/src/usb/mod.rs",
-              "usb_config.max_power = 450;",
-              "usb_config.max_power = 100;",
-          )
-
-          replace_exact(
-              "/tmp/rmk-src/rmk/src/usb/mod.rs",
-              """            request_handler: Some(request_handler),
-                      poll_ms: 1,
-                      max_packet_size: $max_packet,""",
-              """            request_handler: Some(request_handler),
-                      poll_ms: 4,
-                      max_packet_size: $max_packet,""",
-          )
-
-          replace_exact(
               "/tmp/rmk-src/rmk/src/split/ble/peripheral.rs",
               """    if let Some(addr) = central_addr {
                   let directed = Adv::Directed(Address::random(addr));
@@ -81,12 +66,6 @@ jobs:
               """    // Skip 10s Adv::Directed blind spot: Adv::SplitPeripheral (ADV_IND) is
               // accepted immediately by both central.connect() and central.start_scan().
               let _ = central_addr;""",
-          )
-
-          replace_exact(
-              "/tmp/rmk-src/rmk/src/split/ble/central.rs",
-              "            let session = start_scan(stack, SPLIT_CENTRAL_SCAN_WINDOW, &[]).await;",
-              "            PERIPHERAL_FOUND.reset();\n            let session = start_scan(stack, SPLIT_CENTRAL_SCAN_WINDOW, &[]).await;",
           )
 
           replace_exact(
@@ -126,38 +105,134 @@ jobs:
           git -C /tmp/rmk-src diff
           printf '\n[patch."https://github.com/rmk-rs/rmk"]\nrmk = { path = "/tmp/rmk-src/rmk" }\n' >> Cargo.toml
 
-      - name: Build central (dongle) and left/right peripherals
-        run: cargo build --release
+      - name: Build left & right peripherals
+        run: cargo build --release --bin peripheral --bin peripheral2
 
-      - name: Package HEX, UF2, and Nordic SDFU ZIP
+      - name: Package UF2 & HEX
         run: |
-          mkdir -p dist/uf2 dist/hex dist/dfu
-
-          cargo objcopy --release --bin central     -- -O ihex dist/hex/mix-dongle-central.hex
+          mkdir -p dist/uf2 dist/hex
           cargo objcopy --release --bin peripheral  -- -O ihex dist/hex/mix-left-peripheral.hex
           cargo objcopy --release --bin peripheral2 -- -O ihex dist/hex/mix-right-peripheral.hex
-
           cargo hex-to-uf2 --input-path dist/hex/mix-left-peripheral.hex  --output-path dist/uf2/mix-left-peripheral.uf2  --family nrf52840
           cargo hex-to-uf2 --input-path dist/hex/mix-right-peripheral.hex --output-path dist/uf2/mix-right-peripheral.uf2 --family nrf52840
+          ls -lh dist/uf2 dist/hex
 
-          python3 scripts/hex2dfu.py dist/hex/mix-dongle-central.hex dist/dfu/mix-dongle-central-dfu.zip
-
-          ls -lh dist/dfu dist/uf2 dist/hex
-
-      - name: Upload Dongle DFU ZIP (for Holyiot-22046-USB / nrfutil-device)
-        uses: actions/upload-artifact@v7
-        with:
-          name: Mix-dongle-dfu_zip
-          path: dist/dfu/*.zip
-
-      - name: Upload Left & Right Halves UF2 (for nice!nano v2)
+      - name: Upload Left & Right Halves UF2
         uses: actions/upload-artifact@v7
         with:
           name: Mix-halves-firmware_uf2
           path: dist/uf2/*.uf2
 
-      - name: Upload Raw HEX files
+  build-esp32s3-dongle:
+    name: Build ESP32-S3-LCD-1.47B Central Dongle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: espup,espflash
+          fallback: none
+
+      - name: Resolve ESP toolchain versions
+        id: esp-version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "rust=$(gh api repos/esp-rs/rust-build/releases/latest --jq '.tag_name | ltrimstr("v")')" >> "$GITHUB_OUTPUT"
+          echo "espup=$(espup --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@v5
+        id: esp-toolchain
+        with:
+          path: |
+            ~/.rustup/toolchains/esp
+            ~/export-esp.sh
+          key: esp-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.esp-version.outputs.rust }}-${{ steps.esp-version.outputs.espup }}
+
+      - name: Install esp toolchain
+        if: steps.esp-toolchain.outputs.cache-hit != 'true'
+        env:
+          ESP_RUST_VERSION: ${{ steps.esp-version.outputs.rust }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: espup install --targets esp32s3 --toolchain-version "$ESP_RUST_VERSION" --skip-version-parse
+
+      - uses: actions/cache/save@v5
+        if: steps.esp-toolchain.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.rustup/toolchains/esp
+            ~/export-esp.sh
+          key: ${{ steps.esp-toolchain.outputs.cache-primary-key }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rmk-esp32s3-dongle-v1
+          workspaces: dongle-esp32s3
+
+      - name: Patch RMK (USB 100 mA + 4 ms poll + fast scan reset)
+        run: |
+          git init /tmp/rmk-src
+          git -C /tmp/rmk-src remote add origin https://github.com/rmk-rs/rmk.git
+          git -C /tmp/rmk-src fetch --depth 1 origin "$RMK_REV"
+          git -C /tmp/rmk-src checkout FETCH_HEAD
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_exact(path_str: str, target: str, replacement: str) -> None:
+              p = Path(path_str)
+              text = p.read_text(encoding="utf-8")
+              assert target in text, f"Target snippet not found in {path_str}"
+              assert text.count(target) == 1, f"Target snippet appeared multiple times in {path_str}"
+              p.write_text(text.replace(target, replacement, 1), encoding="utf-8")
+
+          replace_exact(
+              "/tmp/rmk-src/rmk/src/usb/mod.rs",
+              "usb_config.max_power = 450;",
+              "usb_config.max_power = 100;",
+          )
+
+          replace_exact(
+              "/tmp/rmk-src/rmk/src/usb/mod.rs",
+              """            request_handler: Some(request_handler),
+                      poll_ms: 1,
+                      max_packet_size: $max_packet,""",
+              """            request_handler: Some(request_handler),
+                      poll_ms: 4,
+                      max_packet_size: $max_packet,""",
+          )
+
+          replace_exact(
+              "/tmp/rmk-src/rmk/src/split/ble/central.rs",
+              "            let session = start_scan(stack, SPLIT_CENTRAL_SCAN_WINDOW, &[]).await;",
+              "            PERIPHERAL_FOUND.reset();\n            let session = start_scan(stack, SPLIT_CENTRAL_SCAN_WINDOW, &[]).await;",
+          )
+          PY
+          git -C /tmp/rmk-src diff
+          printf '\n[patch."https://github.com/rmk-rs/rmk"]\nrmk = { path = "/tmp/rmk-src/rmk" }\n' >> dongle-esp32s3/Cargo.toml
+
+      - name: Build ESP32-S3 dongle firmware
+        run: |
+          source "$HOME/export-esp.sh"
+          cd dongle-esp32s3
+          CARGO_UNSTABLE_BUILD_STD=alloc,core cargo +esp build --release
+
+      - name: Package merged flashable BIN (address 0x0)
+        run: |
+          mkdir -p dist/esp32s3
+          espflash save-image \
+            --chip esp32s3 \
+            --flash-size 16mb \
+            --merge \
+            dongle-esp32s3/target/xtensa-esp32s3-none-elf/release/mix-dongle-esp32s3 \
+            dist/esp32s3/mix-dongle-esp32s3-merged.bin
+          cp dongle-esp32s3/target/xtensa-esp32s3-none-elf/release/mix-dongle-esp32s3 dist/esp32s3/mix-dongle-esp32s3.elf
+          ls -lh dist/esp32s3
+
+      - name: Upload ESP32-S3 Dongle BIN
         uses: actions/upload-artifact@v7
         with:
-          name: Mix-dongle-firmware_hex
-          path: dist/hex/*.hex
+          name: Mix-esp32s3-dongle_bin
+          path: dist/esp32s3/*
