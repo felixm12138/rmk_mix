@@ -257,6 +257,12 @@ jobs:
             --merge \
             dongle-esp32s3/target/xtensa-esp32s3-none-elf/release/mix-dongle-esp32s3 \
             dist/esp32s3/mix-dongle-esp32s3-merged.bin
+          espflash save-image \
+            --chip esp32s3 \
+            --flash-size 16mb \
+            --merge \
+            dongle-esp32s3/target/xtensa-esp32s3-none-elf/release/smoke \
+            dist/esp32s3/smoke-merged.bin
           cp dongle-esp32s3/target/xtensa-esp32s3-none-elf/release/mix-dongle-esp32s3 dist/esp32s3/mix-dongle-esp32s3.elf
           ls -lh dist/esp32s3
 
