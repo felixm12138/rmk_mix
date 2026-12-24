@@ -1,20 +1,21 @@
 //! Waveshare ESP32-S3-LCD-1.47B ST7789 172x320 IPS status dashboard (320x172 landscape).
 //!
+//! Design: Scheme B "Split Monolith" styled after https://cubekb.com
+//!   - Strict monochrome palette (#030303 / #111113 / #242428 / #FFFFFF)
+//!   - Single warm champagne-gold accent (#D8A56C) — no green/rainbow clutter
+//!   - Official CUBE wordmark (alpha-blended from cubekb.com/cube-logo.png)
+//!   - Smooth anti-aliased big numeric battery readouts
+//!
 //! Pinout (verified from Waveshare ESP32-S3-LCD-1.47B schematic):
-//!   - SCLK: GPIO40
-//!   - MOSI: GPIO45
-//!   - CS:   GPIO42
-//!   - DC:   GPIO41
-//!   - RST:  GPIO39
-//!   - BL:   GPIO46 (active high)
-//!   - BOOT: GPIO0  (short press rotates display 180°)
+//!   - SCLK: GPIO40, MOSI: GPIO45, CS: GPIO42, DC: GPIO41, RST: GPIO39, BL: GPIO46
+//!   - BOOT: GPIO0 (short press toggles 180° landscape flip)
 
 use core::fmt::Write;
 
 use embedded_graphics::draw_target::DrawTarget;
 use embedded_graphics::geometry::{OriginDimensions, Point, Size};
 use embedded_graphics::mono_font::MonoTextStyle;
-use embedded_graphics::mono_font::ascii::{FONT_6X10, FONT_9X18_BOLD, FONT_10X20};
+use embedded_graphics::mono_font::ascii::{FONT_6X10, FONT_6X12};
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{Circle, CornerRadii, PrimitiveStyle, Rectangle, RoundedRectangle};
@@ -33,6 +34,9 @@ use rmk::event::{
 };
 use rmk::types::battery::{BatteryStatus, ChargeState};
 
+use crate::big_digits;
+use crate::cube_logo::{LOGO_ALPHA, LOGO_H, LOGO_W};
+
 const WIDTH: usize = 320;
 const HEIGHT: usize = 172;
 const BAND_H: usize = 22;
@@ -44,23 +48,29 @@ const Y_OFFSET: u16 = 34;
 const MADCTL_LANDSCAPE_LEFT: u8 = 0xA0;
 const MADCTL_LANDSCAPE_RIGHT: u8 = 0x60;
 
-// Dark-mode color palette (RGB565).
-const C_BG: Rgb565 = Rgb565::new(1, 3, 3);
-const C_TOPBAR: Rgb565 = Rgb565::new(3, 6, 5);
-const C_CARD: Rgb565 = Rgb565::new(3, 7, 6);
-const C_BORDER: Rgb565 = Rgb565::new(7, 15, 11);
-const C_TEXT: Rgb565 = Rgb565::new(29, 59, 29);
-const C_MUTED: Rgb565 = Rgb565::new(14, 30, 17);
-const C_CYAN: Rgb565 = Rgb565::new(8, 52, 29);
-const C_GREEN: Rgb565 = Rgb565::new(6, 50, 13);
-const C_YELLOW: Rgb565 = Rgb565::new(30, 50, 5);
-const C_ORANGE: Rgb565 = Rgb565::new(31, 34, 4);
-const C_RED: Rgb565 = Rgb565::new(30, 14, 9);
-const C_BLUE: Rgb565 = Rgb565::new(7, 34, 31);
-const C_TRACK: Rgb565 = Rgb565::new(5, 11, 8);
-const C_PILL_OFF: Rgb565 = Rgb565::new(6, 12, 9);
+// Strict Cube_Studio monochrome + champagne gold palette (RGB565).
+const C_BG: Rgb565 = Rgb565::new(0, 1, 0);          // ~#030303 pure OLED black
+const C_SURFACE: Rgb565 = Rgb565::new(2, 4, 2);     // ~#111113 matte charcoal
+const C_HAIR: Rgb565 = Rgb565::new(4, 9, 5);        // ~#242428 subtle hairline
+const C_HAIR_ON: Rgb565 = Rgb565::new(7, 14, 8);    // ~#3A3A40 connected module edge
+const C_WHITE: Rgb565 = Rgb565::new(31, 63, 31);    // #FFFFFF primary text & active bar
+const C_SEC: Rgb565 = Rgb565::new(21, 42, 22);      // ~#A8A8B0 secondary text
+const C_MUTED: Rgb565 = Rgb565::new(13, 27, 14);    // ~#6E6E75 muted labels
+const C_DIM: Rgb565 = Rgb565::new(7, 15, 8);        // ~#3E3E44 inactive pills/dots
+const C_GOLD: Rgb565 = Rgb565::new(27, 41, 13);     // ~#D8A56C brand champagne gold
+const C_GOLD_BG: Rgb565 = Rgb565::new(4, 7, 2);     // ~#221B12 warm gold tint
+const C_TRACK: Rgb565 = Rgb565::new(3, 7, 4);       // ~#1E1E22 bar track
 
 static mut BAND_BUF: [u8; BAND_BYTES] = [0; BAND_BYTES];
+
+fn blend_rgb565(bg: Rgb565, fg: Rgb565, alpha: u8) -> Rgb565 {
+    let a = alpha as u16;
+    let inv = 255 - a;
+    let r = (bg.r() as u16 * inv + fg.r() as u16 * a + 127) / 255;
+    let g = (bg.g() as u16 * inv + fg.g() as u16 * a + 127) / 255;
+    let b = (bg.b() as u16 * inv + fg.b() as u16 * a + 127) / 255;
+    Rgb565::new(r as u8, g as u8, b as u8)
+}
 
 struct BandCanvas<'a> {
     buf: &'a mut [u8; BAND_BYTES],
@@ -79,6 +89,62 @@ impl<'a> BandCanvas<'a> {
         for px in self.buf[..active_bytes].chunks_exact_mut(2) {
             px[0] = hi;
             px[1] = lo;
+        }
+    }
+
+    fn blend_pixel(&mut self, x: i32, y: i32, fg: Rgb565, alpha: u8) {
+        if alpha == 0 || x < 0 || x >= WIDTH as i32 || y < self.y_off || y >= self.y_off + self.band_h {
+            return;
+        }
+        let ly = (y - self.y_off) as usize;
+        let idx = (ly * WIDTH + x as usize) * 2;
+        let out = if alpha == 255 {
+            fg
+        } else {
+            let raw = u16::from_be_bytes([self.buf[idx], self.buf[idx + 1]]);
+            let bg = Rgb565::from(embedded_graphics::pixelcolor::raw::RawU16::new(raw));
+            blend_rgb565(bg, fg, alpha)
+        };
+        let [hi, lo] = out.into_storage().to_be_bytes();
+        self.buf[idx] = hi;
+        self.buf[idx + 1] = lo;
+    }
+
+    fn draw_alpha_bitmap(&mut self, x0: i32, y0: i32, w: usize, h: usize, data: &[u8], fg: Rgb565) {
+        let y_end = self.y_off + self.band_h;
+        let sy_start = (self.y_off - y0).max(0) as usize;
+        let sy_end = (y_end - y0).max(0).min(h as i32) as usize;
+        for sy in sy_start..sy_end {
+            let dy = y0 + sy as i32;
+            let row_off = sy * w;
+            for sx in 0..w {
+                let a = data[row_off + sx];
+                if a > 4 {
+                    self.blend_pixel(x0 + sx as i32, dy, fg, a);
+                }
+            }
+        }
+    }
+
+    fn draw_big_centered(&mut self, text: &str, cx: i32, y0: i32, fg: Rgb565) {
+        let spacing = 2usize;
+        let mut total_w = 0usize;
+        let mut count = 0usize;
+        for ch in text.chars() {
+            if let Some(g) = big_digits::glyph(ch) {
+                total_w += g.w;
+                count += 1;
+            }
+        }
+        if count > 1 {
+            total_w += (count - 1) * spacing;
+        }
+        let mut x = cx - (total_w as i32 / 2);
+        for ch in text.chars() {
+            if let Some(g) = big_digits::glyph(ch) {
+                self.draw_alpha_bitmap(x, y0, g.w, big_digits::GLYPH_H, g.data, fg);
+                x += (g.w + spacing) as i32;
+            }
         }
     }
 }
@@ -280,8 +346,7 @@ impl<'d> DisplayTask<'d> {
         self.send_cmd(0x11); // SLPOUT
         Timer::after(Duration::from_millis(120)).await;
 
-        // 16-bit RGB565 pixel format.
-        self.send_cmd_data(0x3A, &[0x55]);
+        self.send_cmd_data(0x3A, &[0x55]); // 16-bit RGB565
         self.set_orientation(self.state.flipped);
 
         // Waveshare 1.47" ST7789 IPS tuning parameters.
@@ -329,10 +394,10 @@ impl<'d> DisplayTask<'d> {
     }
 }
 
-fn draw_card(target: &mut BandCanvas<'_>, x: i32, y: i32, w: u32, h: u32, fill: Rgb565, border: Rgb565) {
+fn draw_pill(target: &mut BandCanvas<'_>, x: i32, y: i32, w: u32, h: u32, r: u32, fill: Rgb565, border: Rgb565) {
     let rect = RoundedRectangle::with_equal_corners(
         Rectangle::new(Point::new(x, y), Size::new(w, h)),
-        Size::new(8, 8),
+        Size::new(r, r),
     );
     let _ = rect.into_styled(PrimitiveStyle::with_fill(fill)).draw(target);
     let _ = rect
@@ -340,75 +405,75 @@ fn draw_card(target: &mut BandCanvas<'_>, x: i32, y: i32, w: u32, h: u32, fill: 
         .draw(target);
 }
 
-fn draw_half_card(target: &mut BandCanvas<'_>, x: i32, title: &str, half: HalfState) {
-    let border = if half.connected { C_CYAN } else { C_BORDER };
-    draw_card(target, x, 34, 150, 72, C_CARD, border);
+fn draw_split_module(target: &mut BandCanvas<'_>, x: i32, label: &str, half: HalfState) {
+    let w = 138u32;
+    let h = 84u32;
+    let y = 37i32;
+    let border = if half.connected { C_HAIR_ON } else { C_HAIR };
+    draw_pill(target, x, y, w, h, 12, C_SURFACE, border);
 
-    let title_style = MonoTextStyle::new(&FONT_9X18_BOLD, C_TEXT);
-    let _ = Text::with_baseline(title, Point::new(x + 12, 43), title_style, Baseline::Top)
-        .draw(target);
-
-    let (dot_color, status_text) = if half.connected {
-        (C_GREEN, "ON")
-    } else {
-        (C_MUTED, "OFF")
-    };
-    let _ = Circle::new(Point::new(x + 102, 47), 9)
+    // Status dot: warm champagne gold when online, dim gray when offline.
+    let dot_color = if half.connected { C_GOLD } else { C_DIM };
+    let _ = Circle::new(Point::new(x + 14, y + 13), 5)
         .into_styled(PrimitiveStyle::with_fill(dot_color))
         .draw(target);
-    let status_style = MonoTextStyle::new(&FONT_6X10, dot_color);
-    let _ = Text::with_baseline(status_text, Point::new(x + 115, 47), status_style, Baseline::Top)
-        .draw(target);
 
-    // Battery text.
-    let mut btxt: FmtBuf<12> = FmtBuf::new();
+    let lbl_color = if half.connected { C_SEC } else { C_MUTED };
+    let _ = Text::with_baseline(
+        label,
+        Point::new(x + 24, y + 11),
+        MonoTextStyle::new(&FONT_6X10, lbl_color),
+        Baseline::Top,
+    )
+    .draw(target);
+
+    // Subtle right-aligned charging tag in gold when charging.
+    if half.charging {
+        let _ = Text::with_alignment(
+            "CHG",
+            Point::new(x + w as i32 - 14, y + 18),
+            MonoTextStyle::new(&FONT_6X10, C_GOLD),
+            Alignment::Right,
+        )
+        .draw(target);
+    }
+
+    // Hero centered smooth battery percentage.
+    let mut btxt: FmtBuf<8> = FmtBuf::new();
     let pct = half.battery.unwrap_or(0).min(100);
-    let bar_color = if !half.connected && half.battery.is_none() {
-        let _ = btxt.write_str("--%");
-        C_MUTED
-    } else if half.charging {
-        if half.battery.is_some() {
-            let _ = write!(btxt, "CHG {pct}%");
-        } else {
-            let _ = btxt.write_str("CHG");
-        }
-        C_CYAN
-    } else if half.battery.is_some() {
+    if half.battery.is_some() {
         let _ = write!(btxt, "{pct}%");
-        if pct >= 50 {
-            C_GREEN
-        } else if pct >= 20 {
-            C_YELLOW
-        } else {
-            C_RED
-        }
     } else {
         let _ = btxt.write_str("--%");
-        C_MUTED
-    };
+    }
+    let val_color = if half.connected { C_WHITE } else { C_MUTED };
+    target.draw_big_centered(btxt.as_str(), x + (w as i32 / 2), y + 29, val_color);
 
-    let val_color = if half.connected { C_TEXT } else { C_MUTED };
-    let val_style = MonoTextStyle::new(&FONT_10X20, val_color);
-    let _ = Text::with_baseline(btxt.as_str(), Point::new(x + 12, 65), val_style, Baseline::Top)
-        .draw(target);
-
-    // Battery bar.
-    let bar_x = x + 12;
-    let bar_y = 90;
-    let bar_w = 126u32;
-    let bar_h = 8u32;
+    // Slim 3px battery bar: clean white normally, champagne gold when charging, muted when offline.
+    let bar_x = x + 14;
+    let bar_y = y + 68;
+    let bar_w = 110u32;
+    let bar_h = 3u32;
     let track = RoundedRectangle::new(
         Rectangle::new(Point::new(bar_x, bar_y), Size::new(bar_w, bar_h)),
-        CornerRadii::new(Size::new(4, 4)),
+        CornerRadii::new(Size::new(1, 1)),
     );
     let _ = track
         .into_styled(PrimitiveStyle::with_fill(C_TRACK))
         .draw(target);
+
     if half.battery.is_some() && pct > 0 {
-        let fill_w = ((bar_w * pct as u32) / 100).max(6);
+        let fill_w = ((bar_w * pct as u32) / 100).max(4);
+        let bar_color = if half.charging {
+            C_GOLD
+        } else if half.connected {
+            C_WHITE
+        } else {
+            C_MUTED
+        };
         let fill_rect = RoundedRectangle::new(
             Rectangle::new(Point::new(bar_x, bar_y), Size::new(fill_w, bar_h)),
-            CornerRadii::new(Size::new(4, 4)),
+            CornerRadii::new(Size::new(1, 1)),
         );
         let _ = fill_rect
             .into_styled(PrimitiveStyle::with_fill(bar_color))
@@ -417,116 +482,132 @@ fn draw_half_card(target: &mut BandCanvas<'_>, x: i32, title: &str, half: HalfSt
 }
 
 fn draw_dashboard(target: &mut BandCanvas<'_>, state: &DashboardState) {
-    // Top bar.
-    let _ = Rectangle::new(Point::new(0, 0), Size::new(WIDTH as u32, 28))
-        .into_styled(PrimitiveStyle::with_fill(C_TOPBAR))
-        .draw(target);
-    let _ = Rectangle::new(Point::new(0, 27), Size::new(WIDTH as u32, 1))
-        .into_styled(PrimitiveStyle::with_fill(C_BORDER))
-        .draw(target);
+    // --- Top bar: official CUBE logo + host status dot + WPM ---
+    target.draw_alpha_bitmap(16, 12, LOGO_W, LOGO_H, &LOGO_ALPHA, C_WHITE);
 
-    let brand_style = MonoTextStyle::new(&FONT_9X18_BOLD, C_CYAN);
-    let _ = Text::with_baseline("MIX DONGLE", Point::new(10, 6), brand_style, Baseline::Top)
-        .draw(target);
-
-    // Host transport pill on top right.
     let mut host_buf: FmtBuf<8> = FmtBuf::new();
-    let (pill_color, pill_text_color) = match state.host {
+    let (dot_color, host_color) = match state.host {
         Some(ConnectionType::Usb) => {
             let _ = host_buf.write_str("USB");
-            (C_GREEN, Rgb565::BLACK)
+            (C_GOLD, C_SEC)
         }
         Some(ConnectionType::Ble) => {
             let _ = write!(host_buf, "BLE {}", state.ble_profile);
-            (C_BLUE, C_TEXT)
+            (C_GOLD, C_SEC)
         }
         None => {
             let _ = host_buf.write_str("IDLE");
-            (C_PILL_OFF, C_MUTED)
+            (C_DIM, C_MUTED)
         }
     };
-    let pill = RoundedRectangle::with_equal_corners(
-        Rectangle::new(Point::new(242, 4), Size::new(68, 19)),
-        Size::new(6, 6),
-    );
-    let _ = pill
-        .into_styled(PrimitiveStyle::with_fill(pill_color))
+    let _ = Circle::new(Point::new(94, 16), 5)
+        .into_styled(PrimitiveStyle::with_fill(dot_color))
         .draw(target);
-    let host_style = MonoTextStyle::new(&FONT_6X10, pill_text_color);
-    let _ = Text::with_alignment(
+    let _ = Text::with_baseline(
         host_buf.as_str(),
-        Point::new(276, 17),
-        host_style,
-        Alignment::Center,
-    )
-    .draw(target);
-
-    // Middle row: Left & Right half cards.
-    draw_half_card(target, 6, "LEFT", state.left);
-    draw_half_card(target, 164, "RIGHT", state.right);
-
-    // Bottom row: Layer card.
-    draw_card(target, 6, 112, 108, 54, C_CARD, C_BORDER);
-    let lbl_style = MonoTextStyle::new(&FONT_6X10, C_MUTED);
-    let _ = Text::with_baseline("LAYER", Point::new(16, 120), lbl_style, Baseline::Top)
-        .draw(target);
-    let layer_label = match state.layer {
-        0 => "0 BASE",
-        1 => "1 FN",
-        2 => "2 SYM",
-        3 => "3 BT",
-        4 => "4 L4",
-        5 => "5 L5",
-        _ => "EXT",
-    };
-    let layer_color = if state.layer == 0 { C_TEXT } else { C_CYAN };
-    let _ = Text::with_baseline(
-        layer_label,
-        Point::new(16, 136),
-        MonoTextStyle::new(&FONT_9X18_BOLD, layer_color),
+        Point::new(104, 14),
+        MonoTextStyle::new(&FONT_6X10, host_color),
         Baseline::Top,
-    )
-    .draw(target);
-
-    // Bottom row: Trackpad mode card.
-    let is_scroll = state.layer == 1 || state.layer == 2;
-    let pad_color = if is_scroll { C_ORANGE } else { C_CYAN };
-    draw_card(target, 120, 112, 106, 54, C_CARD, if is_scroll { C_ORANGE } else { C_BORDER });
-    let _ = Text::with_baseline("TRACKPAD", Point::new(130, 120), lbl_style, Baseline::Top)
-        .draw(target);
-    let _ = Text::with_baseline(
-        if is_scroll { "SCROLL" } else { "CURSOR" },
-        Point::new(130, 136),
-        MonoTextStyle::new(&FONT_9X18_BOLD, pad_color),
-        Baseline::Top,
-    )
-    .draw(target);
-
-    // Bottom row: Caps Lock + WPM card.
-    draw_card(target, 232, 112, 82, 54, C_CARD, if state.caps_lock { C_ORANGE } else { C_BORDER });
-    let caps_fill = if state.caps_lock { C_ORANGE } else { C_PILL_OFF };
-    let caps_fg = if state.caps_lock { Rgb565::BLACK } else { C_MUTED };
-    let caps_pill = RoundedRectangle::with_equal_corners(
-        Rectangle::new(Point::new(244, 120), Size::new(58, 17)),
-        Size::new(5, 5),
-    );
-    let _ = caps_pill
-        .into_styled(PrimitiveStyle::with_fill(caps_fill))
-        .draw(target);
-    let _ = Text::with_alignment(
-        "CAPS",
-        Point::new(273, 132),
-        MonoTextStyle::new(&FONT_6X10, caps_fg),
-        Alignment::Center,
     )
     .draw(target);
 
     let mut wpm_buf: FmtBuf<12> = FmtBuf::new();
-    let _ = write!(wpm_buf, "WPM {}", state.wpm.min(999));
+    let _ = write!(wpm_buf, "{} WPM", state.wpm.min(999));
     let _ = Text::with_alignment(
         wpm_buf.as_str(),
-        Point::new(273, 155),
-        MonoTextStyle::new(&FONT_6X10, C_TEXT),
+        Point::new(304, 21),
+        MonoTextStyle::new(&FONT_6X10, C_MUTED),
+        Alignment::Right,
+    )
+    .draw(target);
+
+    // --- Middle: symmetrical Left & Right split modules ---
+    draw_split_module(target, 16, "LEFT", state.left);
+    draw_split_module(target, 166, "RIGHT", state.right);
+
+    // --- Bottom: layer pill strip (echoing cubekb.com/wiki/products/mix) + SCR/CUR + CAPS ---
+    let mut lx = 16i32;
+    let ly = 136i32;
+    let lh = 22u32;
+    for idx in 0u8..4 {
+        let active = state.layer == idx;
+        if active {
+            let label = match idx {
+                0 => "0 Base",
+                1 => "1 FN",
+                2 => "2 Sym",
+                _ => "3 BT",
+            };
+            let pw = 66u32;
+            draw_pill(target, lx, ly, pw, lh, 11, C_GOLD_BG, C_GOLD);
+            let _ = Text::with_alignment(
+                label,
+                Point::new(lx + pw as i32 / 2, ly + 15),
+                MonoTextStyle::new(&FONT_6X12, C_GOLD),
+                Alignment::Center,
+            )
+            .draw(target);
+            lx += pw as i32 + 6;
+        } else {
+            let num = match idx {
+                0 => "0",
+                1 => "1",
+                2 => "2",
+                _ => "3",
+            };
+            let pw = 24u32;
+            draw_pill(target, lx, ly, pw, lh, 11, C_SURFACE, C_HAIR);
+            let _ = Text::with_alignment(
+                num,
+                Point::new(lx + pw as i32 / 2, ly + 15),
+                MonoTextStyle::new(&FONT_6X10, C_MUTED),
+                Alignment::Center,
+            )
+            .draw(target);
+            lx += pw as i32 + 6;
+        }
+    }
+
+    // Extra badge if layer >= 4 (spare Vial layers)
+    if state.layer >= 4 {
+        let lbl = if state.layer == 4 { "L4" } else { "L5" };
+        draw_pill(target, lx, ly, 28, lh, 11, C_GOLD_BG, C_GOLD);
+        let _ = Text::with_alignment(
+            lbl,
+            Point::new(lx + 14, ly + 15),
+            MonoTextStyle::new(&FONT_6X10, C_GOLD),
+            Alignment::Center,
+        )
+        .draw(target);
+    }
+
+    // Trackpad chip: monochrome CUR normally, champagne gold SCR on Layer 1/2.
+    let is_scroll = state.layer == 1 || state.layer == 2;
+    let (tp_fill, tp_border, tp_fg, tp_txt) = if is_scroll {
+        (C_GOLD_BG, C_GOLD, C_GOLD, "SCR")
+    } else {
+        (C_SURFACE, C_HAIR, C_SEC, "CUR")
+    };
+    draw_pill(target, 216, ly, 42, lh, 6, tp_fill, tp_border);
+    let _ = Text::with_alignment(
+        tp_txt,
+        Point::new(237, ly + 15),
+        MonoTextStyle::new(&FONT_6X10, tp_fg),
+        Alignment::Center,
+    )
+    .draw(target);
+
+    // CAPS chip: crisp inverted pure white when active, dim outline when off.
+    let (caps_fill, caps_border, caps_fg) = if state.caps_lock {
+        (C_WHITE, C_WHITE, C_BG)
+    } else {
+        (C_SURFACE, C_HAIR, C_DIM)
+    };
+    draw_pill(target, 264, ly, 40, lh, 6, caps_fill, caps_border);
+    let _ = Text::with_alignment(
+        "CAPS",
+        Point::new(284, ly + 15),
+        MonoTextStyle::new(&FONT_6X10, caps_fg),
         Alignment::Center,
     )
     .draw(target);

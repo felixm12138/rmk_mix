@@ -146,8 +146,8 @@ reverse = true
 
 [split.peripheral.matrix]
 matrix_type = "normal"
-row_pins = []
-col_pins = []
+row_pins = ["GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9"]
+col_pins = ["GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO35", "GPIO36"]
 
 # Peripheral #1: Right half (nice!nano v2, nRF52840 + Cirque Pinnacle SPI)
 [[split.peripheral]]
@@ -166,8 +166,8 @@ reverse = true
 
 [split.peripheral.matrix]
 matrix_type = "normal"
-row_pins = []
-col_pins = []
+row_pins = ["GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9"]
+col_pins = ["GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO35", "GPIO36"]
 
 [rmk]
 num_ble_profiles = 5

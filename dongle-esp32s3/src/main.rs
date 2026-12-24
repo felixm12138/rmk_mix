@@ -1,6 +1,8 @@
 #![no_main]
 #![no_std]
 
+mod big_digits;
+mod cube_logo;
 mod display;
 
 use rmk::core_traits::Runnable;
