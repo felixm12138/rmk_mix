@@ -133,8 +133,13 @@ jobs:
 
       - uses: taiki-e/install-action@v2
         with:
-          tool: espup,espflash
+          tool: espup
           fallback: none
+
+      - uses: cargo-bins/cargo-binstall@main
+
+      - name: Install espflash
+        run: cargo binstall espflash -y
 
       - name: Resolve ESP toolchain versions
         id: esp-version
