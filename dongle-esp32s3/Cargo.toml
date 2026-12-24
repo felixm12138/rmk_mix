@@ -12,12 +12,6 @@ path = "src/main.rs"
 test = false
 bench = false
 
-[[bin]]
-name = "smoke"
-path = "src/smoke.rs"
-test = false
-bench = false
-
 [dependencies]
 rmk = { git = "https://github.com/rmk-rs/rmk", rev = "cc8451e258bb294523f8447682c2ece76ce80556", default-features = false, features = [
     "esp32s3_ble",
