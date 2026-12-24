@@ -192,3 +192,18 @@ num_ble_profiles = 5
 # timeout from sleeping the dongle and permanently halting peripheral scanning.
 # Both battery halves still enter deep low-power idle via async_matrix on their own.
 split_central_sleep_timeout_seconds = 0
+
+[event.pointing]
+channel_size = 16
+pubs = 4
+subs = 3
+
+[event.layer_change]
+channel_size = 4
+pubs = 2
+subs = 4
+
+[event.keyboard]
+channel_size = 16
+pubs = 6
+subs = 4
