@@ -214,6 +214,12 @@ jobs:
               "            let session = start_scan(stack, SPLIT_CENTRAL_SCAN_WINDOW, &[]).await;",
               "            PERIPHERAL_FOUND.reset();\n            let session = start_scan(stack, SPLIT_CENTRAL_SCAN_WINDOW, &[]).await;",
           )
+
+          replace_exact(
+              "/tmp/rmk-src/rmk-macro/src/codegen/chip/chip_init.rs",
+              "::esp_alloc::heap_allocator!(size: 72 * 1024);",
+              "::esp_alloc::heap_allocator!(size: 144 * 1024);",
+          )
           PY
           git -C /tmp/rmk-src diff
           printf '\n[patch."https://github.com/rmk-rs/rmk"]\nrmk = { path = "/tmp/rmk-src/rmk" }\n' >> dongle-esp32s3/Cargo.toml
