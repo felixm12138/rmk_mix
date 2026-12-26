@@ -212,3 +212,8 @@ subs = 4
 channel_size = 4
 pubs = 2
 subs = 4
+
+[event.clear_peer]
+channel_size = 2
+pubs = 2
+subs = 2

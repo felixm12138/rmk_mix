@@ -627,6 +627,7 @@ impl Runnable for DisplayTask<'_> {
         let mut host_sub = ConnectionStatusChangeEvent::subscriber();
 
         let mut btn_was_low = false;
+        let mut btn_hold_ticks: u16 = 0;
         let mut dirty = false;
 
         loop {
@@ -710,12 +711,24 @@ impl Runnable for DisplayTask<'_> {
                     }
                 },
                 Either::Second(()) => {
-                    // Check onboard BOOT button (GPIO0, active low) to flip landscape 180°.
+                    // Onboard BOOT button (GPIO0, active low):
+                    //   - Short press (< 2 s on release): flip landscape 180°.
+                    //   - Long press (>= 4 s): clear peer bonds and reboot.
                     let is_low = self.boot_btn.is_low();
-                    if is_low && !btn_was_low {
-                        self.state.flipped = !self.state.flipped;
-                        self.set_orientation(self.state.flipped);
-                        dirty = true;
+                    if is_low {
+                        btn_hold_ticks = btn_hold_ticks.saturating_add(1);
+                        if btn_hold_ticks >= 33 {
+                            ::rmk::event::publish_event_async(::rmk::event::ClearPeerEvent).await;
+                            Timer::after(Duration::from_millis(500)).await;
+                            ::esp_hal::system::software_reset();
+                        }
+                    } else if btn_was_low {
+                        if btn_hold_ticks > 0 && btn_hold_ticks < 17 {
+                            self.state.flipped = !self.state.flipped;
+                            self.set_orientation(self.state.flipped);
+                            dirty = true;
+                        }
+                        btn_hold_ticks = 0;
                     }
                     btn_was_low = is_low;
                 }
