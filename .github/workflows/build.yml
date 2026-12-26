@@ -211,13 +211,29 @@ jobs:
 
           replace_exact(
               "/tmp/rmk-src/rmk/src/split/ble/central.rs",
-              "    let mut central = stack.central();\n    wait_for_stack_started().await;\n    loop {",
-              "    let mut central = stack.central();\n    let mut scan_next = false;\n    wait_for_stack_started().await;\n    loop {",
+              "static PERIPHERAL_FOUND: Signal<crate::RawMutex, (u8, BdAddr)> = Signal::new();",
+              "static PERIPHERAL_FOUND: Signal<crate::RawMutex, (u8, BdAddr)> = Signal::new();\nstatic CONNECTED_MASK: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);",
           )
 
           replace_exact(
               "/tmp/rmk-src/rmk/src/split/ble/central.rs",
-              """        if !pending.is_empty() {
+              """        // Mark ended sessions `Disconnected`.
+                  while let Ok(id) = ended.try_receive() {
+                      if let SlotState::Connected(addr) = peripheral_slots[id] {
+                          peripheral_slots[id] = SlotState::Disconnected(addr);
+                      }
+                  }
+
+                  // Put every pending address in one accept list: the controller connects
+                  // to whichever peripheral answers first, so an absent one doesn't block
+                  // a present one for the whole timeout window.
+                  let mut pending: heapless::Vec<(usize, [u8; 6]), { crate::NUM_SPLIT_PERIPHERALS }> = heapless::Vec::new();
+                  for (id, slot) in peripheral_slots.iter().enumerate() {
+                      if let SlotState::Disconnected(addr) = slot {
+                          let _ = pending.push((id, *addr));
+                      }
+                  }
+                  if !pending.is_empty() {
                       // If there're `Disconnected` peripherals, connect to them first.
                       let targets: heapless::Vec<Address, { crate::NUM_SPLIT_PERIPHERALS }> =
                           pending.iter().map(|(_, addr)| Address::random(*addr)).collect();
@@ -283,81 +299,135 @@ jobs:
                       // Wait until the controller has confirmed the stop: it refuses an
                       // initiator until then.
                       session.stop().await;
-                      info!("Stop scanning");""",
-              """        let has_unknown = peripheral_slots.iter().any(|s| matches!(s, SlotState::NoAddr));
-                  let do_connect = !pending.is_empty() && (!has_unknown || !scan_next);
-                  if do_connect {
-                      scan_next = true;
-                      let targets: heapless::Vec<Address, { crate::NUM_SPLIT_PERIPHERALS }> =
-                          pending.iter().map(|(_, addr)| Address::random(*addr)).collect();
-                      let config = ConnectConfig {
-                          connect_params: default_split_conn_params(),
-                          scan_config: ScanConfig {
-                              filter_accept_list: &targets,
-                              ..scan_config(SPLIT_CENTRAL_SCAN_WINDOW)
-                          },
-                      };
-                      info!("Start connecting, {} peripheral(s) pending (unknown={})", pending.len(), has_unknown);
-                      let outcome = if !has_unknown {
-                          Ok(select(connect(&mut central, &config), ended.ready_to_receive()).await)
-                      } else {
-                          with_timeout(
-                              Duration::from_secs(10),
-                              select(connect(&mut central, &config), ended.ready_to_receive()),
-                          )
-                          .await
-                      };
-                      let connected = match outcome {
-                          Ok(Either::First(Ok(conn))) => {
-                              let peer = conn.peer_address();
-                              if let Some(&(id, addr)) = pending.iter().find(|(_, addr)| Address::random(*addr) == peer) {
-                                  info!("Connected to peripheral {}", id);
-                                  peripheral_slots[id] = SlotState::Connected(addr);
-                                  conns[id].send(conn).await;
-                              } else {
-                                  warn!("Connected peer {:?} matches no pending slot", peer.addr);
+                      info!("Stop scanning");
+                      if let Ok(Either::First((id, addr))) = event {
+                          // The id comes off the air — bounds-check it. Keep the first
+                          // address seen for a slot; an occupied slot is cleared only
+                          // when connecting to it times out.
+                          match peripheral_slots.get_mut(id as usize) {
+                              Some(slot) if matches!(slot, SlotState::NoAddr) => {
+                                  let addr = addr.into_inner();
+                                  info!("Scanned new peripheral {:?}", addr);
+                                  *slot = SlotState::Disconnected(addr);
+                                  store_unchecked(StorageItem::PeerAddress(PeerAddress::new(id, true, addr))).await;
                               }
-                              true
+                              _ => {}
                           }
-                          Ok(Either::First(Err(e))) => {
-                              error!("Connect error: {:?}", e);
-                              Timer::after_millis(300).await;
-                              false
-                          }
-                          Ok(Either::Second(())) => {
-                              Timer::after_millis(300).await;
-                              false
-                          }
-                          Err(_) => {
-                              // Keep known addresses across idle periods; never wipe to NoAddr on timeout.
-                              warn!("Connect timeout, keeping {} known address(es)", pending.len());
-                              Timer::after_millis(300).await;
-                              false
-                          }
-                      };
-                      if !connected {
-                          wait_until_wakeup(ended).await;
                       }
-                  } else if peripheral_slots.iter().all(|s| matches!(s, SlotState::Connected(_))) {
+                  }""",
+              """        // Mark ended sessions `Disconnected` and clear their bit in CONNECTED_MASK.
+                  while let Ok(id) = ended.try_receive() {
+                      if id < 8 {
+                          CONNECTED_MASK.fetch_and(!(1 << id), core::sync::atomic::Ordering::Relaxed);
+                      }
+                      if let SlotState::Connected(addr) = peripheral_slots[id] {
+                          peripheral_slots[id] = SlotState::Disconnected(addr);
+                      }
+                  }
+
+                  if peripheral_slots.iter().all(|s| matches!(s, SlotState::Connected(_))) {
                       // All peripherals are connected: wait until a session ends.
                       ended.ready_to_receive().await;
                   } else if crate::state::current_sleep_state() {
                       wait_until_wakeup(ended).await;
                   } else {
-                      scan_next = false;
-                      // Place the `NoAddr` peripherals by scanning for them.
+                      // Scan-first -> single-target direct connect: avoids LeCreateConnCancel
+                      // races and multi-target filter_accept_list wedges on esp-radio/trouble-host.
                       info!("Start scanning peripherals");
                       PERIPHERAL_FOUND.reset();
                       let session = start_scan(stack, SPLIT_CENTRAL_SCAN_WINDOW, &[]).await;
                       let event = with_timeout(
-                          Duration::from_secs(15),
+                          Duration::from_secs(20),
                           select(PERIPHERAL_FOUND.wait(), ended.ready_to_receive()),
                       )
                       .await;
-                      // Wait until the controller has confirmed the stop and give esp-radio settle time.
                       session.stop().await;
-                      Timer::after_millis(300).await;
-                      info!("Stop scanning");""",
+                      Timer::after_millis(120).await;
+                      info!("Stop scanning");
+                      if let Ok(Either::First((id, bd_addr))) = event {
+                          let candidate = match peripheral_slots.get(id as usize) {
+                              Some(SlotState::NoAddr) => Some((id as usize, bd_addr.into_inner(), true)),
+                              Some(SlotState::Disconnected(saved)) if *saved == bd_addr.into_inner() => {
+                                  Some((id as usize, *saved, false))
+                              }
+                              _ => None,
+                          };
+                          if let Some((slot_id, target_addr, need_store)) = candidate {
+                              let targets = [Address::random(target_addr)];
+                              let config = ConnectConfig {
+                                  connect_params: default_split_conn_params(),
+                                  scan_config: ScanConfig {
+                                      filter_accept_list: &targets,
+                                      ..scan_config(SPLIT_CENTRAL_SCAN_WINDOW)
+                                  },
+                              };
+                              info!("Direct connecting to peripheral {}", slot_id);
+                              match with_timeout(Duration::from_secs(5), connect(&mut central, &config)).await {
+                                  Ok(Ok(conn)) => {
+                                      info!("Connected to peripheral {}", slot_id);
+                                      if slot_id < 8 {
+                                          CONNECTED_MASK.fetch_or(1 << slot_id, core::sync::atomic::Ordering::Relaxed);
+                                      }
+                                      peripheral_slots[slot_id] = SlotState::Connected(target_addr);
+                                      if need_store {
+                                          store_unchecked(StorageItem::PeerAddress(PeerAddress::new(
+                                              slot_id as u8,
+                                              true,
+                                              target_addr,
+                                          )))
+                                          .await;
+                                      }
+                                      conns[slot_id].send(conn).await;
+                                  }
+                                  Ok(Err(e)) => {
+                                      error!("Connect error: {:?}", e);
+                                      Timer::after_millis(500).await;
+                                  }
+                                  Err(_) => {
+                                      warn!("Direct connect timeout for peripheral {}", slot_id);
+                                      Timer::after_millis(500).await;
+                                  }
+                              }
+                          }
+                      }
+                  }""",
+          )
+
+          replace_exact(
+              "/tmp/rmk-src/rmk/src/split/ble/central.rs",
+              """            let Some(Adv::SplitPeripheral { id }) = Adv::decode(data) else {
+                          continue;
+                      };
+                      info!("Found split peripheral: id={:?}, addr={:?}", id, addr);""",
+              """            let Some(Adv::SplitPeripheral { id }) = Adv::decode(data) else {
+                          continue;
+                      };
+                      if id < 8 && (CONNECTED_MASK.load(core::sync::atomic::Ordering::Relaxed) & (1 << id)) != 0 {
+                          continue;
+                      }
+                      info!("Found split peripheral: id={:?}, addr={:?}", id, addr);""",
+          )
+
+          replace_exact(
+              "/tmp/rmk-src/rmk/src/split/ble/central.rs",
+              """fn default_split_conn_params() -> RequestedConnParams {
+              RequestedConnParams {
+                  min_connection_interval: Duration::from_micros(7500),
+                  max_connection_interval: Duration::from_micros(7500),
+                  max_latency: 30, // 232.5ms, same as the awake subrate params
+                  supervision_timeout: Duration::from_secs(6),
+                  ..Default::default()
+              }
+          }""",
+              """fn default_split_conn_params() -> RequestedConnParams {
+              RequestedConnParams {
+                  min_connection_interval: Duration::from_micros(7500),
+                  max_connection_interval: Duration::from_micros(7500),
+                  max_latency: 30, // 232.5ms, same as the awake subrate params
+                  supervision_timeout: Duration::from_secs(3),
+                  ..Default::default()
+              }
+          }""",
           )
 
           replace_exact(
